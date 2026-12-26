@@ -121,6 +121,7 @@ npm test
 - **令牌轮换**：refresh token 每次刷新都会轮换；插件通过 DSH 凭据服务的独占读改写串行刷新并原子写回，避免并发请求互相作废。
 - **设备登记自愈**：遇到 `403 device_verification_required` 时，用同一份机器身份调用会话端点登记设备后重试一次；401 会强制刷新一次 access token。
 - **原生推理**：直接调用上游 Anthropic Messages，沿用 DSH 的流式与工具调用；不需要本机中继端口或临时中继密钥。
+- **工具签名保真**：FreeCode 的 Gemini 路由把 `thought_signature` 编码在超长的 `freecode_vertex_…` 工具 ID 中，而 pi-ai 回放时会按 Anthropic 限制截断到 64 字符。直连传输层把上游工具 ID 改写为短别名交给 DSH，并在回放 `tool_use` 与 `tool_result` 时恢复完整 ID；映射保存在 DSH 凭据库中，插件重载后仍可继续多轮工具调用。旧版本已截断、无法恢复签名的工具回合会在直连请求中跳过，但保留文本对话与本地会话记录。
 - **网络出口**：直连由 DSH 宿主进程发起，继承 DSH 的代理环境；Helium 仍需可用的代理出口。
 
 > [!IMPORTANT]
@@ -287,7 +288,7 @@ var FUNDED_MODEL_LIMITS = Object.freeze({ context: 2e5, output: 32768 });
 ## 开发
 
 ```powershell
-npm test          # 32 项单元与清单测试，纯 Node，不需要启动 DSH
+npm test          # 34 项单元与清单测试，纯 Node，不需要启动 DSH
 npm run check     # 全部语法检查 + 测试
 npm pack --dry-run
 ```
@@ -300,6 +301,7 @@ npm pack --dry-run
 - 中继生命周期：注册、密钥轮换、配置失效回退、目录更新通知失败后的重新注册。
 - 双模式生命周期：直连优先、无中继配置也可注册、目录变更通知、退出直连回退最后可用中继。
 - 直连认证：设备流登录与轮询、DPoP proof 校验、凭据秘密不进入状态接口、并发请求只刷新一次轮换 refresh token、退出清除凭据。
+- 直连工具签名：长 vertex ID 的 SSE 别名改写、`tool_use`/`tool_result` 双向恢复、映射跨重载持久化、旧会话截断工具回合的兼容清理。
 - 直连目录与用量归一化：可读模型 ID/展示名、只保留安全额度字段。
 - 额度缓存解析：LevelDB 日志中的完整 JSON 提取、当前账号匹配、已用/剩余比例与重置时间。
 - 插件清单、双语元数据、原创 SVG 图标、客户端主题 token 与中英文案键集合。

@@ -6,6 +6,8 @@ import {
   DIRECT_RECORD_ID,
   normalizeDirectCatalog,
   normalizeDirectUsage,
+  restoreDirectToolRequest,
+  TOOL_ALIAS_RECORD_ID,
 } from '../lib/direct-auth.js';
 import { generateJwk, verifyProof } from '../lib/vendor/freecode2api/dpop.mjs';
 
@@ -14,16 +16,21 @@ const API = 'https://api.freecode.sh';
 const INFERENCE = `${API}/api/workspace/inference/v1/messages`;
 
 function memoryCredentials() {
-  let record;
+  const records = new Map();
   return {
-    async readRecord() { return record === undefined ? undefined : structuredClone(record); },
-    async modifyRecord(_key, mutate) {
-      const next = await mutate(record === undefined ? undefined : structuredClone(record));
-      if (next !== undefined) record = structuredClone(next);
+    async readRecord(key) {
+      const record = records.get(key);
       return record === undefined ? undefined : structuredClone(record);
     },
-    async deleteRecord() { record = undefined; },
-    peek() { return record; },
+    async modifyRecord(key, mutate) {
+      const current = records.get(key);
+      const next = await mutate(current === undefined ? undefined : structuredClone(current));
+      if (next !== undefined) records.set(key, structuredClone(next));
+      const record = records.get(key);
+      return record === undefined ? undefined : structuredClone(record);
+    },
+    async deleteRecord(key) { records.delete(key); },
+    peek(key = DIRECT_RECORD_ID) { return records.has(key) ? structuredClone(records.get(key)) : undefined; },
   };
 }
 
@@ -236,4 +243,119 @@ test('direct requests register a missing device on 403 and retry a 401 after rot
   assert.equal(refreshes, 1);
   assert.deepEqual(seenAuth, ['DPoP access-old', 'DPoP access-old', 'DPoP access-old', 'DPoP access-new']);
   assert.equal(credentials.peek().payload.refreshToken, 'refresh-new');
+});
+
+test('tool replay restores full vertex ids and omits unrecoverable legacy truncated cycles', () => {
+  const full = `freecode_vertex_${'A'.repeat(220)}`;
+  const alias = 'fc_tool_0123456789abcdef0123456789abcdef';
+  const legacy = `freecode_vertex_${'B'.repeat(48)}`;
+  assert.equal(legacy.length, 64);
+  const payload = {
+    messages: [
+      { role: 'user', content: 'do a tool' },
+      { role: 'assistant', content: [{ type: 'text', text: 'calling' }, { type: 'tool_use', id: alias, name: 'write', input: {} }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: alias, content: 'ok' }] },
+      { role: 'assistant', content: [{ type: 'tool_use', id: legacy, name: 'write', input: {} }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: legacy, content: 'ok' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'keep this text' }, { type: 'tool_use', id: 'normal_id', name: 'other', input: {} }] },
+      { role: 'user', content: [{ type: 'text', text: 'continue' }] },
+    ],
+  };
+  const stats = restoreDirectToolRequest(payload, new Map([[alias, full]]));
+  assert.equal(stats.restored, 2);
+  assert.equal(stats.droppedLegacy, 2);
+  assert.equal(payload.messages[1].content[1].id, full);
+  assert.equal(payload.messages[2].content[0].tool_use_id, full);
+  assert.deepEqual(payload.messages[3].content, [{ type: 'text', text: 'keep this text' }, { type: 'tool_use', id: 'normal_id', name: 'other', input: {} }]);
+  assert.deepEqual(payload.messages.at(-1), { role: 'user', content: [{ type: 'text', text: 'continue' }] });
+  assert.equal(payload.messages.length, 5);
+});
+
+test('streaming direct responses hide long vertex ids behind persisted aliases restored on replay', async () => {
+  const credentials = memoryCredentials();
+  const jwk = await generateJwk();
+  await credentials.modifyRecord(DIRECT_RECORD_ID, async () => ({
+    kind: 'grant',
+    payload: {
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      expiresAt: Date.now() + 3_600_000,
+      dpopJwk: jwk,
+      machineIdentity: 'test-machine',
+      installId: 'h1_test',
+      platform: 'win32',
+      arch: 'x64',
+      timezone: 'UTC',
+    },
+  }));
+  const fullId = `freecode_vertex_${'Q'.repeat(240)}`;
+  const sse = [
+    'event: message_start',
+    'data: {"type":"message_start","message":{"id":"msg_1","role":"assistant","content":[]}}',
+    '',
+    'event: content_block_start',
+    `data: ${JSON.stringify({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: fullId, name: 'write', input: {} } })}`,
+    '',
+    'event: message_stop',
+    'data: {"type":"message_stop"}',
+    '',
+  ].join('\n');
+  const received = [];
+  let inferenceCalls = 0;
+  const fetchImpl = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url === INFERENCE) {
+      inferenceCalls += 1;
+      received.push(init.body);
+      if (inferenceCalls === 1) {
+        return new Response(sse, {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream; charset=utf-8', 'content-length': String(Buffer.byteLength(sse)) },
+        });
+      }
+      return json({ ok: true });
+    }
+    return json({ error: 'not_found' }, 404);
+  };
+  const controller = createDirectController({ credentials, fetchImpl });
+  await controller.ready();
+  const first = await controller.authenticatedFetch(INFERENCE, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: 'gemini-neon', stream: true, messages: [{ role: 'user', content: 'write a file' }] }),
+  });
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('content-length'), null);
+  const rewritten = await first.text();
+  assert.equal(rewritten.includes(fullId), false);
+  const alias = rewritten.match(/fc_tool_[0-9a-f]{32}/)?.[0];
+  assert.ok(alias);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(credentials.peek(TOOL_ALIAS_RECORD_ID).payload.aliases, [[alias, fullId]]);
+
+  const replayBody = JSON.stringify({
+    model: 'gemini-neon',
+    stream: true,
+    messages: [
+      { role: 'user', content: 'write a file' },
+      { role: 'assistant', content: [{ type: 'tool_use', id: alias, name: 'write', input: { path: 'x' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: alias, content: 'created' }] },
+    ],
+  });
+  const second = await controller.authenticatedFetch(INFERENCE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: replayBody });
+  assert.equal(second.status, 200);
+  const replayed = JSON.parse(received.at(-1));
+  assert.equal(replayed.messages[1].content[0].id, fullId);
+  assert.equal(replayed.messages[2].content[0].tool_use_id, fullId);
+
+  // A fresh host instance restores the same alias from the DSH credential store.
+  const reloadedBodies = [];
+  const reloaded = createDirectController({
+    credentials,
+    fetchImpl: async (_url, init = {}) => { reloadedBodies.push(init.body); return json({ ok: true }); },
+  });
+  await reloaded.ready();
+  const third = await reloaded.authenticatedFetch(INFERENCE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: replayBody });
+  assert.equal(third.status, 200);
+  assert.equal(JSON.parse(reloadedBodies[0]).messages[1].content[0].id, fullId);
 });

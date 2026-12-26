@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1
+
+- Fix direct-mode tool continuation after Gemini tool results: upstream encodes `thought_signature` inside very long `freecode_vertex_…` tool-use IDs, which pi-ai's 64-character Anthropic ID normalization truncated before replay.
+- Rewrite upstream SSE `content_block_start` tool IDs to short DSH-visible aliases and restore the full original IDs on both `tool_use.id` and `tool_result.tool_use_id` before sending the next request.
+- Persist the alias mapping in the DSH credential record `dsh-freecode-connect/direct-tool-aliases` so tool replay survives plugin reloads and DSH restarts; logout removes it.
+- Recover existing sessions that already contain unrecoverable truncated vertex IDs by omitting only those legacy tool-use/tool-result pairs while preserving the surrounding text conversation.
+- Verified on the reported session: multiple live tool rounds (search, read, shell check, presentation) completed and produced a final answer; a transient upstream 429 was retried by DSH normally.
+
 ## 2.0.0
 
 - Add optional client-free **browser direct mode** using FreeCode's OAuth device authorization flow for the public `freecode-cli` client and P-256 DPoP request proofs.
