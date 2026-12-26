@@ -1,9 +1,9 @@
 /**
  * FreeCode Connect — browser half.
  *
- * Adds a compact status chip beside the composer. Its dialog shows the local
- * relay state and discovered models, and can run a real model round trip
- * through DSH's LLM service. The browser never receives the relay key.
+ * Adds a compact status chip beside the composer. Its dialog shows the active
+ * connection state, account/relay quota, and discovered models, and can run
+ * real model round trips through DSH's LLM service.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-freecode-connect',
@@ -16,275 +16,264 @@ window.__ModuleLoader__.load({
     const zh = {
       brand: 'FreeCode',
       dialogTitle: 'FreeCode Connect',
-      dialogSubtitle: '本机中继 · 免费模型',
-      directSubtitle: '浏览器直连 · 免客户端',
-      directHeading: '直连模式',
-      directSignedOutTitle: '免客户端直连',
-      directSignedOutHint: '使用浏览器登录 FreeCode，无需启动桌面客户端。登录凭据仅保存在 DSH 本机凭据库。',
-      directLogin: '浏览器登录',
-      directStarting: '正在生成设备码…',
-      directPendingTitle: '等待浏览器确认',
-      directPendingHint: '在浏览器打开 FreeCode 授权页，并确认下面的设备码。',
-      directOpen: '打开授权页',
-      directCode: '设备码',
-      directExpires: '有效期至 ',
-      directPolling: '等待确认中…',
-      directCancel: '取消登录',
-      directSignedInTitle: '浏览器直连已登录',
-      directSignedInHint: '推理与用量直接来自 FreeCode 账号，不依赖桌面客户端。',
-      directAccount: '账号',
-      directLogout: '退出直连',
-      directLoggingOut: '正在退出…',
-      directExpiredTitle: '直连登录已过期',
-      directExpiredHint: '刷新凭据失败，请重新用浏览器登录。',
-      directErrorTitle: '直连请求失败',
-      directErrorHint: '请检查代理网络后重试；如果凭据已失效，请重新登录。',
-      directLoginFailed: '浏览器登录失败：',
-      directLogoutFailed: '退出直连失败：',
-      directCodeExpired: '设备码已过期，请重新获取。',
-      directPrivacyNote: '访问令牌、刷新令牌和 DPoP 私钥只保存在 DSH 本机凭据库，不发送到浏览器界面或写入插件配置。',
-      directUsageSource: '来自 FreeCode 账号用量接口',
-      directUsageToday: '今日额度',
-      directUsageReset: '重置时间 ',
-      directUsageTokens: 'Token',
-      directUsageMessages: '消息',
-      directUsageUnavailable: '账号用量暂时无法读取，稍后会自动重试。',
-      directUsageNote: '今日额度与 Token/消息统计来自 FreeCode 账号接口，覆盖每日免费模型额度；Helium 活动额度可能另有规则。',
-      directReadyTitle: '浏览器直连已连接',
-      directReadyHint: 'DSH 正在通过浏览器登录的 FreeCode 账号直接访问模型，不需要 FreeCode 桌面客户端。',
-      directRegistrationTitle: '直连已登录，但模型提供方未能注册',
+      modeDirect: '浏览器直连',
+      modeRelay: '桌面中继',
+      modeOffline: '未连接',
       close: '关闭',
+      dismiss: '收起',
       checking: '检测中',
       connected: '已连接',
-      offline: '未连接',
-      waiting: '等待客户端',
-      notReady: '模型未注册',
-      unavailable: '状态不可用',
+      offline: '离线',
+      waiting: '未连接',
+      notReady: '未注册',
+      unavailable: '不可用',
       configError: '配置异常',
       authError: '鉴权失败',
-      refresh: '刷新状态',
-      refreshing: '正在刷新…',
+      directExpired: '登录过期',
+      directPending: '待确认',
+      refresh: '刷新',
+      refreshing: '刷新中…',
       starOnGithub: '去 GitHub 点 ⭐',
       test: '测试连接',
-      testing: '正在测试…',
+      testShort: '测试',
+      testing: '测试中…',
       statusHeading: '连接状态',
-      connectedTitle: '桌面客户端中继已连接',
-      offlineTitle: '未连接到 FreeCode 桌面客户端',
-      waitingTitle: '尚未发现 FreeCode 桌面客户端',
-      registrationTitle: '中继可用，但模型提供方未能注册',
-      statusUnavailableTitle: '无法读取 FreeCode 状态',
-      configErrorTitle: 'FreeCode 本机配置需要处理',
-      authErrorTitle: 'FreeCode 中继拒绝了当前密钥',
-      connectedHint: 'DSH 已通过本机 FreeCode 中继接入免费模型。',
-      offlineHint: '请先打开 FreeCode 桌面客户端并保持登录。插件会自动重新发现中继，无需重启 DSH。',
-      waitingHint: '请打开已登录的 FreeCode 桌面客户端。检测到本机中继后，模型会自动出现在 DSH 的模型选择器中。',
-      registrationHint: '请查看插件日志或 DSH 的模型设置，确认没有其他提供方占用 freecode 路由。',
-      statusUnavailableHint: 'DSH 插件接口暂时不可用。请稍后重试；如果持续出现，请检查插件是否仍在运行。',
-      configNotFound: '未找到 FreeCode 本机中继配置。请打开并登录 FreeCode 桌面客户端；如果客户端正在启动，请稍候。',
-      configInvalid: 'FreeCode 的本机配置暂时无法解析，可能正在写入。稍后会自动重试；若持续出现，请重启 FreeCode。',
-      configUnsupported: 'FreeCode 的本机中继配置未通过格式或安全校验。请更新 FreeCode 与插件后重试。',
-      configNoModels: 'FreeCode 当前没有向本机中继提供任何模型。请在客户端确认账号的可用模型。',
-      authErrorHint: '中继端口可访问，但临时密钥未通过校验。若 FreeCode 刚刚重启，插件会自动重新发现；否则请确认客户端仍在运行。',
-      relayLabel: '中继地址',
-      quotaHeading: '额度预览',
-      quotaSource: '来自 FreeCode 客户端缓存',
-      quotaUpdated: '更新于 ',
+      directReadyTitle: '浏览器直连',
+      connectedTitle: '桌面中继',
+      waitingTitle: '未连接',
+      offlineTitle: '桌面中继离线',
+      directExpiredTitle: '登录已过期',
+      directPendingTitle: '等待浏览器确认',
+      directRegistrationTitle: '模型提供方未注册',
+      registrationTitle: '模型提供方未注册',
+      statusUnavailableTitle: '状态不可用',
+      configErrorTitle: '配置异常',
+      authErrorTitle: '中继鉴权失败',
+      waitingHint: '打开 FreeCode 桌面客户端，或使用浏览器登录。',
+      offlineHint: '桌面客户端未响应，请确认其仍在运行，或改用浏览器登录。',
+      directExpiredHint: '凭据刷新失败，请重新登录。',
+      registrationHint: '请确认没有其他提供方占用 freecode 路由。',
+      statusUnavailableHint: '插件接口暂时不可用，请稍后刷新。',
+      configInvalid: '本机配置暂时无法解析，稍后会自动重试。',
+      configUnsupported: '本机配置未通过格式或安全校验。',
+      configNoModels: '本机中继未返回任何可用模型。',
+      authErrorHint: '中继端口可达，但临时密钥校验失败。',
+      directLogin: '浏览器登录',
+      directSwitch: '切换直连',
+      directRelogin: '重新登录',
+      directStarting: '请求中…',
+      directOpen: '打开授权页',
+      directCode: '设备码',
+      copy: '复制',
+      copied: '已复制',
+      directExpires: '有效期至 ',
+      directPolling: '等待确认中…',
+      directCancel: '取消',
+      directLogout: '退出直连',
+      directConfirmLogout: '确认退出',
+      directLoggingOut: '退出中…',
+      directLoginFailed: '登录失败：',
+      directLogoutFailed: '退出失败：',
+      directCodeExpired: '设备码已过期，请重新获取。',
+      quotaHeading: '额度',
+      quotaToday: '共享每日额度',
       quotaPromotionSuffix: '活动额度',
       quotaRemaining: '剩余',
       quotaUsed: '已用',
       quotaAvailable: '可用',
       quotaExhausted: '已用尽',
       quotaNotAvailable: '暂不可用',
-      quotaUnavailable: 'FreeCode 客户端尚未缓存可预览的额度数据。',
-      quotaOtherModels: '其他模型的额度未在客户端缓存中提供预览。',
-      quotaPreviewNote: '预览来自 FreeCode 客户端本地缓存，可能稍有延迟。',
-      quotaReset: '重置于 ',
+      quotaUnavailable: '额度暂不可用',
+      quotaReset: '重置 ',
+      quotaTokens: 'Token',
+      quotaMessages: '消息',
       modelsHeading: '可用模型',
-      modelsEmpty: '暂无可用模型。',
-      contextLabel: '声明上下文',
-      contextMeasuredLabel: '实测上下文',
-      outputLabel: '声明最大输出',
-      imageSupport: '声明支持图片',
-      textOnly: '未声明图片',
-      capabilityNote: 'DeepSeek Flash 1214 与 Gemini Helium 的上下文窗口经 FreeCode 上游实测为 1,048,576 tokens；Muse Ember 尚未实测，沿用声明值。最大输出与图片能力仍来自 FreeCode 目录声明，不是逐项生成实测。',
-      usageHint: '在输入框的模型选择器中选择 FreeCode 分组下的模型即可开始对话。',
-      privacyNote: '插件只读取本机 FreeCode 客户端生成的中继地址与临时密钥；密钥仅保存在内存，不会显示或发送到浏览器。',
-      testNote: '测试会向首个模型发送一条短消息，消耗少量 FreeCode 额度。',
-      testOk: '测试成功，模型返回：',
-      testNoText: '模型没有返回文本。',
+      contextShort: '上下文',
+      outputShort: '输出',
+      imageBadge: '图片',
+      testNoText: '无文本返回',
+      testOk: '连接正常',
       testFailed: '测试失败：',
-      statusFailed: '读取状态失败：',
-      errorNotReady: '中继尚未就绪。',
-      errorTestInProgress: '已有测试正在进行，请稍候。',
-      errorTimeout: '请求超时，请检查 FreeCode 客户端后重试。',
-      errorModelNotFound: '模型不在当前 FreeCode 目录中。',
-      errorInvalidRequest: '测试请求无效。',
-      errorRequestFailed: '无法连接 DSH 插件接口。',
-      errorGeneric: '发生未知错误。',
+      statusFailed: '刷新失败：',
+      errorNotReady: '连接尚未就绪',
+      errorTestInProgress: '已有测试正在进行',
+      errorTimeout: '请求超时',
+      errorModelNotFound: '模型不在当前目录中',
+      errorInvalidRequest: '请求参数无效',
+      errorRequestFailed: '无法连接插件接口',
+      errorGeneric: '未知错误',
       technicalCode: '错误码',
     };
 
     const en = {
       brand: 'FreeCode',
       dialogTitle: 'FreeCode Connect',
-      dialogSubtitle: 'Local relay · free models',
-      directSubtitle: 'Browser direct · no desktop app',
-      directHeading: 'Direct mode',
-      directSignedOutTitle: 'Client-free direct mode',
-      directSignedOutHint: 'Sign in to FreeCode with your browser. The desktop app is not required; credentials stay in the DSH credential store.',
-      directLogin: 'Sign in with browser',
-      directStarting: 'Requesting device code…',
-      directPendingTitle: 'Waiting for browser confirmation',
-      directPendingHint: 'Open the FreeCode authorization page in your browser and confirm the device code below.',
-      directOpen: 'Open authorization page',
-      directCode: 'Device code',
-      directExpires: 'Expires ',
-      directPolling: 'Waiting for confirmation…',
-      directCancel: 'Cancel sign-in',
-      directSignedInTitle: 'Browser direct mode is signed in',
-      directSignedInHint: 'Inference and usage come straight from your FreeCode account without the desktop app.',
-      directAccount: 'Account',
-      directLogout: 'Sign out of direct mode',
-      directLoggingOut: 'Signing out…',
-      directExpiredTitle: 'Direct sign-in expired',
-      directExpiredHint: 'The credential could not be refreshed. Sign in with your browser again.',
-      directErrorTitle: 'Direct request failed',
-      directErrorHint: 'Check the proxy connection and try again; sign in again if the credential has expired.',
-      directLoginFailed: 'Browser sign-in failed: ',
-      directLogoutFailed: 'Could not sign out of direct mode: ',
-      directCodeExpired: 'The device code expired. Request a new one.',
-      directPrivacyNote: 'Access tokens, rotating refresh tokens, and the DPoP private key stay in the DSH local credential store. They are never sent to this browser UI or written to plugin settings.',
-      directUsageSource: 'From the FreeCode account usage API',
-      directUsageToday: 'Today’s allowance',
-      directUsageReset: 'Resets ',
-      directUsageTokens: 'Tokens',
-      directUsageMessages: 'Messages',
-      directUsageUnavailable: 'Account usage is temporarily unavailable. The plugin retries automatically.',
-      directUsageNote: 'Today’s allowance and token/message totals come from the FreeCode account API and cover daily free-model usage; the Helium promotion may have separate rules.',
-      directReadyTitle: 'Browser direct mode connected',
-      directReadyHint: 'DSH is reaching models directly through the FreeCode account signed in from your browser. No desktop client is required.',
-      directRegistrationTitle: 'Direct mode is signed in, but the provider could not register',
+      modeDirect: 'Direct',
+      modeRelay: 'Relay',
+      modeOffline: 'Offline',
       close: 'Close',
+      dismiss: 'Dismiss',
       checking: 'Checking',
       connected: 'Connected',
       offline: 'Offline',
-      waiting: 'Waiting for app',
-      notReady: 'Not registered',
-      unavailable: 'Status unavailable',
+      waiting: 'Offline',
+      notReady: 'Not ready',
+      unavailable: 'Unavailable',
       configError: 'Config error',
-      authError: 'Relay key rejected',
-      refresh: 'Refresh status',
+      authError: 'Auth failed',
+      directExpired: 'Expired',
+      directPending: 'Pending',
+      refresh: 'Refresh',
       refreshing: 'Refreshing…',
       starOnGithub: 'Star on GitHub ⭐',
       test: 'Test connection',
+      testShort: 'Test',
       testing: 'Testing…',
       statusHeading: 'Connection',
-      connectedTitle: 'Desktop relay connected',
-      offlineTitle: 'FreeCode desktop relay is offline',
-      waitingTitle: 'FreeCode desktop app not found yet',
-      registrationTitle: 'Relay is reachable, but the provider could not register',
-      statusUnavailableTitle: 'Could not read FreeCode status',
-      configErrorTitle: 'FreeCode local configuration needs attention',
-      authErrorTitle: 'The FreeCode relay rejected the current key',
-      connectedHint: 'DSH is using free models through the local FreeCode relay.',
-      offlineHint: 'Open the FreeCode desktop app and stay signed in. The plugin rediscovers the relay automatically; no DSH restart is needed.',
-      waitingHint: 'Open the signed-in FreeCode desktop app. Once its local relay is detected, the models appear automatically in the DSH model picker.',
-      registrationHint: 'Check the plugin log or DSH model settings to confirm no other provider owns the freecode route.',
-      statusUnavailableHint: 'The DSH plugin endpoint is temporarily unavailable. Try again shortly; if it persists, check that the plugin is still running.',
-      configNotFound: 'The FreeCode local relay config was not found. Open and sign in to the FreeCode desktop app; if it is still starting, wait a moment.',
-      configInvalid: 'The local FreeCode config could not be parsed, possibly because it is being rewritten. The plugin retries automatically; if this persists, restart FreeCode.',
-      configUnsupported: 'The local FreeCode relay config failed format or security validation. Update FreeCode and the plugin, then try again.',
-      configNoModels: 'FreeCode is not exposing any models through its local relay. Check the models available to your account in the app.',
-      authErrorHint: 'The relay port is reachable, but the temporary key was not accepted. If FreeCode just restarted, the plugin will rediscover it automatically; otherwise confirm the app is still running.',
-      relayLabel: 'Relay',
-      quotaHeading: 'Quota preview',
-      quotaSource: 'From FreeCode app cache',
-      quotaUpdated: 'Updated ',
-      quotaPromotionSuffix: 'promo quota',
-      quotaRemaining: 'Remaining',
+      directReadyTitle: 'Browser direct',
+      connectedTitle: 'Desktop relay',
+      waitingTitle: 'Not connected',
+      offlineTitle: 'Desktop relay offline',
+      directExpiredTitle: 'Session expired',
+      directPendingTitle: 'Waiting for approval',
+      directRegistrationTitle: 'Provider not registered',
+      registrationTitle: 'Provider not registered',
+      statusUnavailableTitle: 'Status unavailable',
+      configErrorTitle: 'Config error',
+      authErrorTitle: 'Relay auth failed',
+      waitingHint: 'Open the FreeCode desktop app, or sign in with your browser.',
+      offlineHint: 'Desktop relay is unreachable. Ensure the app is running, or sign in with your browser.',
+      directExpiredHint: 'Could not refresh credentials. Sign in again.',
+      registrationHint: 'Check that no other provider owns the freecode route.',
+      statusUnavailableHint: 'Plugin endpoint is unavailable. Refresh shortly.',
+      configInvalid: 'Local config cannot be parsed yet. Retrying automatically.',
+      configUnsupported: 'Local config failed format or security validation.',
+      configNoModels: 'Local relay exposed no models.',
+      authErrorHint: 'Relay is reachable, but the temporary key was rejected.',
+      directLogin: 'Sign in with browser',
+      directSwitch: 'Switch to direct',
+      directRelogin: 'Sign in again',
+      directStarting: 'Requesting…',
+      directOpen: 'Open auth page',
+      directCode: 'Device code',
+      copy: 'Copy',
+      copied: 'Copied',
+      directExpires: 'Expires ',
+      directPolling: 'Waiting for confirmation…',
+      directCancel: 'Cancel',
+      directLogout: 'Sign out',
+      directConfirmLogout: 'Confirm sign out',
+      directLoggingOut: 'Signing out…',
+      directLoginFailed: 'Sign-in failed: ',
+      directLogoutFailed: 'Sign-out failed: ',
+      directCodeExpired: 'Device code expired. Try again.',
+      quotaHeading: 'Quota',
+      quotaToday: 'Shared daily allowance',
+      quotaPromotionSuffix: 'promo',
+      quotaRemaining: 'left',
       quotaUsed: 'Used',
       quotaAvailable: 'Available',
       quotaExhausted: 'Exhausted',
       quotaNotAvailable: 'Unavailable',
-      quotaUnavailable: 'The FreeCode app has not cached any quota preview yet.',
-      quotaOtherModels: 'Quota previews for the other models are not exposed in the app cache.',
-      quotaPreviewNote: 'Preview comes from the local FreeCode app cache and may lag slightly.',
+      quotaUnavailable: 'Quota unavailable',
       quotaReset: 'Resets ',
-      modelsHeading: 'Available models',
-      modelsEmpty: 'No models are available yet.',
-      contextLabel: 'Declared context',
-      contextMeasuredLabel: 'Measured context',
-      outputLabel: 'Declared max output',
-      imageSupport: 'Declared image input',
-      textOnly: 'No declared image input',
-      capabilityNote: 'DeepSeek Flash 1214 and Gemini Helium were measured against the live FreeCode upstream at a 1,048,576-token context window; Muse Ember has not been measured and keeps its declared value. Max output and image input remain catalog declarations, not generation benchmarks.',
-      usageHint: 'Choose a model from the FreeCode group in the composer model picker to start.',
-      privacyNote: 'The plugin only reads the relay address and temporary key generated by the local FreeCode app. The key stays in host memory and is never shown or sent to the browser.',
-      testNote: 'The test sends a short message to the first model and uses a small amount of FreeCode quota.',
-      testOk: 'Test passed. Model replied: ',
-      testNoText: 'The model returned no text.',
+      quotaTokens: 'Tokens',
+      quotaMessages: 'Messages',
+      modelsHeading: 'Models',
+      contextShort: 'ctx',
+      outputShort: 'out',
+      imageBadge: 'Image',
+      testNoText: 'Empty reply',
+      testOk: 'OK',
       testFailed: 'Test failed: ',
-      statusFailed: 'Could not read status: ',
-      errorNotReady: 'The relay is not ready yet.',
-      errorTestInProgress: 'Another test is already running. Try again shortly.',
-      errorTimeout: 'The request timed out. Check the FreeCode app and try again.',
-      errorModelNotFound: 'That model is not in the current FreeCode catalog.',
-      errorInvalidRequest: 'The test request was invalid.',
-      errorRequestFailed: 'Could not reach the DSH plugin endpoint.',
-      errorGeneric: 'An unknown error occurred.',
-      technicalCode: 'Error code',
+      statusFailed: 'Refresh failed: ',
+      errorNotReady: 'Not ready yet',
+      errorTestInProgress: 'Another test is running',
+      errorTimeout: 'Request timed out',
+      errorModelNotFound: 'Model not in catalog',
+      errorInvalidRequest: 'Invalid request',
+      errorRequestFailed: 'Plugin endpoint unreachable',
+      errorGeneric: 'Unknown error',
+      technicalCode: 'Code',
     };
 
     const css = `
-      .fcc-trigger { display: inline-flex; align-items: center; gap: 6px; border: 0; font: inherit; font-size: 12px; padding: 5px 7px; max-width: min(210px, 34vw); color: var(--dsw-alias-label-secondary); background: transparent; cursor: pointer; border-radius: 8px; white-space: nowrap; }
+      .fcc-trigger { display: inline-flex; align-items: center; gap: 6px; border: 0; font: inherit; font-size: 12px; padding: 5px 8px; max-width: min(210px, 34vw); color: var(--dsw-alias-label-secondary); background: transparent; cursor: pointer; border-radius: 8px; white-space: nowrap; transition: background-color 140ms ease, color 140ms ease; }
       .fcc-trigger:hover { color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); }
-      .fcc-trigger:focus-visible, .fcc-button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+      .fcc-trigger:focus-visible, .fcc-button:focus-visible, .fcc-icon-btn:focus-visible, .fcc-code-box:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
       .fcc-trigger-text { overflow: hidden; text-overflow: ellipsis; }
       .fcc-mark { flex: none; display: block; }
       .fcc-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--dsw-alias-state-idle-primary); }
-      .fcc-dot.is-ready { background: var(--dsw-alias-state-success-primary); }
-      .fcc-dot.is-warn { background: var(--dsw-alias-state-warn-primary); }
-      .fcc-dot.is-error { background: var(--dsw-alias-state-error-primary); }
-      .fcc-dialog { box-sizing: border-box; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; padding: clamp(16px, 4vw, 24px); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); border-radius: 16px; font: inherit; font-size: 13px; line-height: 1.5; }
-      .fcc-dialog::backdrop { background: rgb(0 0 0 / 42%); }
+      .fcc-dot.is-ready { background: var(--dsw-alias-state-success-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-success-primary) 16%, transparent); }
+      .fcc-dot.is-warn { background: var(--dsw-alias-state-warn-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent); }
+      .fcc-dot.is-error { background: var(--dsw-alias-state-error-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent); }
+      .fcc-dialog { box-sizing: border-box; padding: 0; width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; overscroll-behavior: contain; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); border-radius: 16px; font: inherit; font-size: 13px; line-height: 1.45; box-shadow: 0 18px 48px rgb(0 0 0 / 22%); }
+      .fcc-dialog::backdrop { background: rgb(0 0 0 / 42%); backdrop-filter: blur(2px); }
+      .fcc-shell { padding: clamp(16px, 3.5vw, 20px); display: grid; gap: 14px; }
       .fcc-dialog h2, .fcc-dialog h3, .fcc-dialog p { margin: 0; }
-      .fcc-dialog h2 { font-size: 19px; line-height: 1.25; }
-      .fcc-dialog h3 { font-size: 13px; font-weight: 650; }
-      .fcc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-      .fcc-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
-      .fcc-title small { display: block; font-size: 11px; font-weight: 450; color: var(--dsw-alias-label-secondary); margin-top: 2px; }
-      .fcc-body { display: grid; gap: 14px; margin-top: 16px; }
-      .fcc-card { border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; padding: 12px; display: grid; gap: 8px; background: var(--dsw-alias-bg-layer-2); }
-      .fcc-statusline { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+      .fcc-dialog h2 { font-size: 15px; line-height: 1.25; font-weight: 650; }
+      .fcc-dialog h3 { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-secondary); }
+      .fcc-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .fcc-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .fcc-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+      .fcc-head-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+      .fcc-pill { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 500; line-height: 1.3; color: var(--dsw-alias-label-secondary); background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent); border: 1px solid var(--dsw-alias-border-l1); white-space: nowrap; }
+      .fcc-pill.is-ready { color: var(--dsw-alias-state-success-primary); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 26%, transparent); }
+      .fcc-pill.is-warn { color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 26%, transparent); }
+      .fcc-pill.is-error { color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 26%, transparent); }
+      .fcc-icon-btn { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 18px; line-height: 1; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+      .fcc-icon-btn:hover { color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); }
+      .fcc-card { border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; padding: 13px; display: grid; gap: 11px; background: var(--dsw-alias-bg-layer-2); }
+      .fcc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+      .fcc-statusline { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 650; min-width: 0; }
+      .fcc-meta-right { font-size: 11px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+      .fcc-code-badge { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); color: var(--dsw-alias-label-secondary); border: 1px solid var(--dsw-alias-border-l1); white-space: nowrap; }
       .fcc-muted { color: var(--dsw-alias-label-secondary); font-size: 12px; }
-      .fcc-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-      .fcc-button { font: inherit; font-size: 12px; line-height: 1.25; cursor: pointer; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: var(--dsw-alias-label-primary); background: transparent; padding: 7px 11px; }
+      .fcc-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+      .fcc-actions-end { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+      .fcc-button { font: inherit; font-size: 12px; font-weight: 500; line-height: 1.2; cursor: pointer; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); padding: 6px 11px; transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; white-space: nowrap; }
       .fcc-button:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); }
-      .fcc-button:disabled { opacity: .5; cursor: default; }
-      .fcc-button-primary { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); font-weight: 600; }
-      .fcc-button-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent); }
+      .fcc-button:disabled { opacity: .48; cursor: default; }
+      .fcc-button-sm { font-size: 11px; padding: 4px 9px; border-radius: 7px; }
+      .fcc-button-primary { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 42%, transparent); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 13%, transparent); color: var(--dsw-alias-brand-primary); font-weight: 600; }
+      .fcc-button-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 20%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 62%, transparent); }
+      .fcc-button-danger { border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 42%, transparent); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent); color: var(--dsw-alias-state-error-primary); font-weight: 600; }
+      .fcc-button-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 19%, transparent); }
+      .fcc-button-ghost { border-color: transparent; background: transparent; color: var(--dsw-alias-label-secondary); padding: 6px 8px; }
+      .fcc-button-ghost:hover:not(:disabled) { color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); }
       .fcc-link { text-decoration: none; display: inline-flex; align-items: center; }
-      .fcc-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: .12em; user-select: all; overflow-wrap: anywhere; }
-      .fcc-account { overflow-wrap: anywhere; }
-      .fcc-section { display: grid; gap: 8px; }
-      .fcc-quota-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
-      .fcc-quota-card { border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; padding: 12px; display: grid; gap: 8px; background: var(--dsw-alias-bg-layer-2); }
-      .fcc-quota-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
-      .fcc-quota-remaining { font-weight: 650; font-variant-numeric: tabular-nums; }
+      .fcc-code-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); cursor: pointer; transition: border-color 140ms ease; }
+      .fcc-code-box:hover { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent); }
+      .fcc-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 19px; line-height: 1.25; font-weight: 700; letter-spacing: .12em; user-select: all; overflow-wrap: anywhere; }
+      .fcc-section { display: grid; gap: 7px; }
+      .fcc-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px; }
+      .fcc-section-title { display: inline-flex; align-items: center; gap: 6px; }
+      .fcc-quota-card { border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; padding: 12px 13px; display: grid; gap: 9px; background: var(--dsw-alias-bg-layer-2); }
+      .fcc-quota-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+      .fcc-quota-label { font-size: 12px; font-weight: 600; }
+      .fcc-quota-remaining { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
       .fcc-quota-remaining.is-off { color: var(--dsw-alias-state-warn-primary); }
-      .fcc-quota-track { height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent); }
-      .fcc-quota-fill { height: 100%; border-radius: inherit; background: var(--dsw-alias-brand-primary); }
+      .fcc-quota-track { height: 7px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent); }
+      .fcc-quota-fill { height: 100%; border-radius: inherit; background: var(--dsw-alias-brand-primary); transition: width 260ms ease; }
       .fcc-quota-fill.is-off { background: var(--dsw-alias-state-warn-primary); }
       .fcc-quota-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
-      .fcc-models { list-style: none; margin: 0; padding: 0; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; overflow: hidden; }
-      .fcc-model { padding: 10px 12px; display: grid; gap: 3px; }
+      .fcc-models { list-style: none; margin: 0; padding: 0; border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; overflow: hidden; background: var(--dsw-alias-bg-layer-2); }
+      .fcc-model { padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; transition: background-color 140ms ease; }
+      .fcc-model:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent); }
       .fcc-model + .fcc-model { border-top: 1px solid var(--dsw-alias-border-l1); }
-      .fcc-model-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: baseline; }
-      .fcc-model-quota { font-size: 11px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
-      .fcc-model-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--dsw-alias-label-secondary); }
-      .fcc-message { font-size: 12px; overflow-wrap: anywhere; }
-      .fcc-message.is-ok { color: var(--dsw-alias-state-success-primary); }
-      .fcc-message.is-error { color: var(--dsw-alias-state-error-primary); }
+      .fcc-model-main { display: grid; gap: 4px; min-width: 0; }
+      .fcc-model-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .fcc-model-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+      .fcc-model-tag { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 500; color: var(--dsw-alias-label-secondary); background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent); border: 1px solid var(--dsw-alias-border-l1); }
+      .fcc-model-side { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+      .fcc-model-result { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .fcc-model-result.is-ok { color: var(--dsw-alias-state-success-primary); }
+      .fcc-model-result.is-error { color: var(--dsw-alias-state-error-primary); }
+      .fcc-banner { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; border: 1px solid transparent; }
+      .fcc-banner.is-ok { color: var(--dsw-alias-state-success-primary); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 24%, transparent); }
+      .fcc-banner.is-error { color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 24%, transparent); }
+      .fcc-banner-dismiss { border: 0; background: transparent; color: inherit; opacity: .72; cursor: pointer; padding: 0 2px; font: inherit; font-size: 15px; line-height: 1; flex: none; }
+      .fcc-banner-dismiss:hover { opacity: 1; }
     `;
 
     async function api(path, { method = 'GET', body, signal, timeout = 30_000 } = {}) {
@@ -322,12 +311,27 @@ window.__ModuleLoader__.load({
     }
 
     function formatCount(value) {
-      if (!Number.isFinite(value) || value <= 0) return '—';
+      if (!Number.isFinite(value) || value < 0) return '—';
       try {
         return new Intl.NumberFormat(document.documentElement.lang || undefined).format(value);
       } catch {
         return String(value);
       }
+    }
+
+    function formatCompactTokens(value) {
+      if (!Number.isFinite(value) || value <= 0) return '—';
+      if (value >= 1_000_000) {
+        const n = value / 1_048_576;
+        const rounded = Math.abs(n - Math.round(n)) < 0.05 ? Math.round(n) : Number((value / 1_000_000).toFixed(1));
+        return `${rounded}M`;
+      }
+      if (value >= 1_000) {
+        const k = value >= 10_000 && value % 1024 === 0 ? value / 1024 : value / 1_000;
+        const rounded = Math.abs(k - Math.round(k)) < 0.05 ? Math.round(k) : Number(k.toFixed(1));
+        return `${rounded}K`;
+      }
+      return String(value);
     }
 
     function formatPercent(value) {
@@ -348,7 +352,7 @@ window.__ModuleLoader__.load({
       if (!Number.isFinite(date.getTime())) return null;
       try {
         return new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
-          year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+          month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
         }).format(date);
       } catch {
         return date.toLocaleString();
@@ -364,6 +368,31 @@ window.__ModuleLoader__.load({
         }).format(date);
       } catch {
         return date.toLocaleTimeString();
+      }
+    }
+
+    async function writeClipboard(text) {
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          // Fallback to legacy selection copy below.
+        }
+      }
+      try {
+        const input = document.createElement('textarea');
+        input.value = text;
+        input.setAttribute('readonly', '');
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        input.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(input);
+        return ok;
+      } catch {
+        return false;
       }
     }
 
@@ -390,19 +419,30 @@ window.__ModuleLoader__.load({
       const [refreshing, setRefreshing] = useState(false);
       const [loadError, setLoadError] = useState(null);
       const [testState, setTestState] = useState(null);
+      const [modelResults, setModelResults] = useState({});
       const [authState, setAuthState] = useState({ phase: 'idle' });
+      const [confirmLogout, setConfirmLogout] = useState(false);
+      const [copied, setCopied] = useState(false);
       const dialog = useRef(null);
       const trigger = useRef(null);
       const requests = useRef({});
+      const timers = useRef({});
       const titleId = useId();
 
-      async function fetchStatus(manual = false) {
+      function clearUiTimer(name) {
+        if (timers.current[name]) {
+          window.clearTimeout(timers.current[name]);
+          delete timers.current[name];
+        }
+      }
+
+      async function fetchStatus({ manual = false, force = false } = {}) {
         if (manual) setRefreshing(true);
         requests.current.status?.abort();
         const controller = new AbortController();
         requests.current.status = controller;
         try {
-          const data = await api('/status', { signal: controller.signal });
+          const data = await api(force ? '/status?force=1' : '/status', { signal: controller.signal });
           if (requests.current.status === controller) {
             setStatus(data);
             setLoadError(null);
@@ -421,17 +461,27 @@ window.__ModuleLoader__.load({
       }
 
       useEffect(() => {
-        fetchStatus(false);
-        const timer = window.setInterval(() => fetchStatus(false), 15_000);
+        fetchStatus({ manual: false, force: false });
+        const timer = window.setInterval(() => fetchStatus({ manual: false, force: false }), 15_000);
+        const onVisibility = () => {
+          if (document.visibilityState === 'visible') fetchStatus({ manual: false, force: false });
+        };
+        document.addEventListener('visibilitychange', onVisibility);
         return () => {
           window.clearInterval(timer);
+          document.removeEventListener('visibilitychange', onVisibility);
+          clearUiTimer('copy');
+          clearUiTimer('logout');
           requests.current.status?.abort();
           requests.current.test?.abort();
         };
       }, []);
 
       useEffect(() => {
-        if (status && status.ready !== true) setTestState(null);
+        if (status && status.ready !== true) {
+          setTestState(null);
+          setModelResults({});
+        }
       }, [status?.ready]);
 
       const pendingAuth = status?.direct?.pending;
@@ -451,7 +501,7 @@ window.__ModuleLoader__.load({
             if (result.status === 'signed_in') {
               setStatus(prev => prev ? { ...prev, direct: { ...prev.direct, pending: undefined } } : prev);
               setAuthState({ phase: 'idle' });
-              fetchStatus(false);
+              fetchStatus({ manual: false, force: true });
               return;
             }
             if (result.status === 'pending') {
@@ -465,9 +515,8 @@ window.__ModuleLoader__.load({
                 ? t('directCodeExpired')
                 : `${t('directLoginFailed')}${typeof result.code === 'string' ? result.code : 'unknown'}`,
             });
-            fetchStatus(false);
+            fetchStatus({ manual: false, force: false });
           } catch {
-            // A transient poll failure must not discard the pending device code.
             schedule(5_000);
           }
         }
@@ -478,24 +527,48 @@ window.__ModuleLoader__.load({
         };
       }, [pendingCode]);
 
-      async function runTest() {
-        if (!status?.ready || !status.models?.length) return;
+      async function copyCode() {
+        if (!pendingCode) return;
+        const ok = await writeClipboard(pendingCode);
+        if (!ok) return;
+        setCopied(true);
+        clearUiTimer('copy');
+        timers.current.copy = window.setTimeout(() => setCopied(false), 2_000);
+      }
+
+      function requestLogoutConfirm() {
+        setConfirmLogout(true);
+        clearUiTimer('logout');
+        timers.current.logout = window.setTimeout(() => setConfirmLogout(false), 4_000);
+      }
+
+      function cancelLogoutConfirm() {
+        clearUiTimer('logout');
+        setConfirmLogout(false);
+      }
+
+      async function runTest(modelId) {
+        const models = Array.isArray(status?.models) ? status.models : [];
+        if (!status?.ready || !models.length) return;
+        const target = models.find(item => item.id === modelId) || models[0];
+        const modelName = target.name || target.id;
         requests.current.test?.abort();
         const controller = new AbortController();
         requests.current.test = controller;
-        setTestState({ phase: 'pending' });
+        setTestState({ phase: 'pending', modelId: target.id, modelName });
         try {
           const result = await api('/test', {
             method: 'POST',
-            body: { model: status.models[0].id },
+            body: { model: target.id },
             signal: controller.signal,
             timeout: 85_000,
           });
           if (requests.current.test === controller) {
             const reply = typeof result.text === 'string' && result.text.trim() ? result.text.trim() : t('testNoText');
-            const seconds = Number.isFinite(result.latencyMs) ? ` (${(result.latencyMs / 1000).toFixed(1)}s)` : '';
-            setTestState({ phase: 'ok', text: `${t('testOk')}${reply}${seconds}` });
-            fetchStatus(false);
+            const latencyMs = Number.isFinite(result.latencyMs) ? result.latencyMs : null;
+            setModelResults(prev => ({ ...prev, [target.id]: { ok: true, latencyMs, text: reply } }));
+            setTestState({ phase: 'ok', modelId: target.id, modelName, text: reply, latencyMs });
+            fetchStatus({ manual: false, force: true });
           }
         } catch (error) {
           if (error?.name !== 'AbortError' && requests.current.test === controller) {
@@ -510,7 +583,8 @@ window.__ModuleLoader__.load({
             }[code];
             let detail = key ? t(key) : `${t('errorGeneric')} (${t('technicalCode')}: ${code})`;
             if (typeof error?.data?.message === 'string' && error.data.message.trim()) detail += ` — ${error.data.message.trim()}`;
-            setTestState({ phase: 'error', text: `${t('testFailed')}${detail}` });
+            setModelResults(prev => ({ ...prev, [target.id]: { ok: false, latencyMs: null, text: detail } }));
+            setTestState({ phase: 'error', modelId: target.id, modelName, text: detail, latencyMs: null });
           }
         } finally {
           if (requests.current.test === controller) delete requests.current.test;
@@ -524,35 +598,41 @@ window.__ModuleLoader__.load({
           const result = await api('/auth/start', { method: 'POST', timeout: 30_000 });
           if (result.status === 'signed_in') {
             setAuthState({ phase: 'idle' });
-            await fetchStatus(false);
+            await fetchStatus({ manual: false, force: true });
             return;
           }
-          setStatus(prev => prev ? { ...prev, direct: { ...prev.direct, pending: result } } : prev);
+          setStatus(prev => ({ ...(prev || {}), direct: { ...(prev?.direct || {}), pending: result } }));
           setAuthState({ phase: 'idle' });
-          fetchStatus(false);
+          fetchStatus({ manual: false, force: false });
         } catch (error) {
           setAuthState({ phase: 'error', message: `${t('directLoginFailed')}${typeof error?.code === 'string' ? error.code : 'request_failed'}` });
         }
       }
 
       async function cancelLogin() {
+        clearUiTimer('copy');
+        setCopied(false);
         try {
           await api('/auth/cancel', { method: 'POST', timeout: 10_000 });
         } catch {
-          // The local pending code also expires on its own.
+          // Local pending code also expires on its own.
         }
         setStatus(prev => prev ? { ...prev, direct: { ...prev.direct, pending: undefined } } : prev);
         setAuthState({ phase: 'idle' });
-        fetchStatus(false);
+        fetchStatus({ manual: false, force: false });
       }
 
       async function logoutDirect() {
         if (authState.phase === 'signing_out') return;
+        clearUiTimer('logout');
+        setConfirmLogout(false);
         setAuthState({ phase: 'signing_out' });
         try {
           await api('/auth/logout', { method: 'POST', timeout: 15_000 });
           setAuthState({ phase: 'idle' });
-          await fetchStatus(false);
+          setTestState(null);
+          setModelResults({});
+          await fetchStatus({ manual: false, force: true });
         } catch (error) {
           setAuthState({ phase: 'error', message: `${t('directLogoutFailed')}${typeof error?.code === 'string' ? error.code : 'request_failed'}` });
         }
@@ -561,13 +641,18 @@ window.__ModuleLoader__.load({
       const ready = status?.ready === true;
       const directMode = ready && status?.mode === 'direct';
       const direct = status?.direct && typeof status.direct === 'object' ? status.direct : {};
-      const directSignedIn = direct.signedIn === true;
       const directActive = direct.active === true;
       const directUsage = directMode && direct.usage && typeof direct.usage === 'object' ? direct.usage : null;
       const discovered = status?.relay?.discovered === true;
       const models = Array.isArray(status?.models) ? status.models : [];
       const quota = status?.quota?.ok === true ? status.quota : null;
-      const promotion = quota?.promotion && typeof quota.promotion === 'object' ? quota.promotion : null;
+      const relayPromotion = quota?.promotion && typeof quota.promotion === 'object' ? quota.promotion : null;
+      const directPromotion = directMode && direct.promotion && typeof direct.promotion === 'object'
+        ? direct.promotion
+        : directMode && direct.astraPromotion && typeof direct.astraPromotion === 'object'
+          ? direct.astraPromotion
+          : null;
+      const promotion = directMode ? directPromotion : relayPromotion;
       const quotaObserved = quota ? formatClock(quota.observedAt) : null;
       const promotionUsed = promotion && Number.isFinite(promotion.usedRatio) ? Math.max(0, promotion.usedRatio) : null;
       const promotionRemaining = promotion && Number.isFinite(promotion.remainingRatio)
@@ -576,59 +661,98 @@ window.__ModuleLoader__.load({
       const promotionOk = Boolean(promotion) && promotion.available !== false && (promotionRemaining === null || promotionRemaining > 0);
       const promotionBar = promotionUsed === null ? 0 : Math.min(100, Math.max(0, promotionUsed * 100));
       const promotionReset = promotion?.resetsAt ? formatReset(promotion.resetsAt) : null;
-      const configErrorKeys = {
-        config_not_found: 'configNotFound',
-        config_unreadable: 'configNotFound',
-        invalid_config_json: 'configInvalid',
-        invalid_config: 'configInvalid',
-        no_models: 'configNoModels',
-      };
+
+      const directToday = directUsage?.today && typeof directUsage.today === 'object' ? directUsage.today : {};
+      const directTotals = directUsage?.totals && typeof directUsage.totals === 'object' ? directUsage.totals : {};
+      const directUsed = Number.isFinite(directToday.usedRatio) ? Math.max(0, directToday.usedRatio) : null;
+      const directRemaining = Number.isFinite(directToday.remainingRatio)
+        ? Math.max(0, Math.min(1, directToday.remainingRatio))
+        : directUsed === null ? null : Math.max(0, 1 - directUsed);
+      const directAvailable = directRemaining === null || directRemaining > 0;
+      const directWarn = !directAvailable || (directRemaining !== null && directRemaining <= 0.15);
+      const directBar = directUsed === null ? 0 : Math.min(100, Math.max(0, directUsed * 100));
+      const directReset = directToday.resetsAt ? formatReset(directToday.resetsAt) : null;
+      const directObserved = direct.usageFetchedAt ? formatClock(direct.usageFetchedAt) : null;
+
+      const accountDisplay = [direct.account?.name, direct.account?.email]
+        .filter(part => typeof part === 'string' && part.trim())
+        .join(' · ');
+      const relayHost = status?.relay?.origin ? status.relay.origin.replace(/^https?:\/\//, '') : '';
+
+      const isMissingConfig = status?.configError === 'config_not_found'
+        || (status?.configError === 'config_unreadable' && !discovered);
+      const hasRealConfigError = Boolean(status?.configError) && !isMissingConfig;
+
       function configErrorMessage(code) {
-        const key = configErrorKeys[code];
-        return key ? t(key) : t('configUnsupported');
+        if (code === 'invalid_config_json' || code === 'invalid_config') return t('configInvalid');
+        if (code === 'no_models') return t('configNoModels');
+        return t('configUnsupported');
       }
+
       let dotClass = '';
+      let pillClass = '';
       let summary = t('checking');
+      let modeLabel = t('modeOffline');
       let statusTitle = t('checking');
-      let statusHint = t('checking');
+      let statusHint = '';
       let statusDetail = null;
-      if (status) {
-        if (ready && status.mode === 'direct') {
+
+      if (pendingCode) {
+        dotClass = 'is-warn';
+        pillClass = 'is-warn';
+        summary = t('directPending');
+        modeLabel = ready ? (directMode ? t('modeDirect') : t('modeRelay')) : t('directPending');
+        statusTitle = t('directPendingTitle');
+      } else if (status) {
+        if (directMode) {
           dotClass = 'is-ready';
+          pillClass = 'is-ready';
           summary = t('connected');
+          modeLabel = t('modeDirect');
           statusTitle = t('directReadyTitle');
-          statusHint = t('directReadyHint');
         } else if (ready) {
           dotClass = 'is-ready';
+          pillClass = 'is-ready';
           summary = t('connected');
+          modeLabel = t('modeRelay');
           statusTitle = t('connectedTitle');
-          statusHint = t('connectedHint');
         } else if (status.mode === 'direct') {
           dotClass = 'is-error';
+          pillClass = 'is-error';
           summary = t('notReady');
           statusTitle = t('directRegistrationTitle');
           statusHint = t('registrationHint');
           statusDetail = typeof status.error === 'string' ? status.error : null;
-        } else if (status.configError) {
+        } else if (hasRealConfigError) {
           dotClass = 'is-error';
+          pillClass = 'is-error';
           summary = t('configError');
           statusTitle = t('configErrorTitle');
           statusHint = configErrorMessage(status.configError);
           statusDetail = status.configError;
+        } else if (direct.needsLogin) {
+          dotClass = 'is-warn';
+          pillClass = 'is-warn';
+          summary = t('directExpired');
+          statusTitle = t('directExpiredTitle');
+          statusHint = t('directExpiredHint');
         } else if (!status.registered && discovered) {
           dotClass = 'is-error';
+          pillClass = 'is-error';
           summary = t('notReady');
           statusTitle = t('registrationTitle');
           statusHint = t('registrationHint');
           statusDetail = typeof status.error === 'string' ? status.error : null;
         } else if (status.error === 'relay_auth_rejected' || (status.relay?.reachable && status.relay?.authenticated === false)) {
           dotClass = 'is-warn';
+          pillClass = 'is-warn';
           summary = t('authError');
           statusTitle = t('authErrorTitle');
           statusHint = t('authErrorHint');
           statusDetail = 'relay_auth_rejected';
         } else if (status.registered && discovered) {
           dotClass = 'is-warn';
+          pillClass = 'is-warn';
           summary = t('offline');
           statusTitle = t('offlineTitle');
           statusHint = t('offlineHint');
@@ -639,170 +763,284 @@ window.__ModuleLoader__.load({
         }
       } else if (!loading && loadError) {
         dotClass = 'is-error';
+        pillClass = 'is-error';
         summary = t('unavailable');
         statusTitle = t('statusUnavailableTitle');
         statusHint = t('statusUnavailableHint');
         statusDetail = loadError;
       }
+
+      const activeQuotaRatio = directMode ? directRemaining : promotionRemaining;
+      const quotaTooltip = ready && activeQuotaRatio !== null ? ` · ${t('quotaRemaining')} ${formatPercent(activeQuotaRatio)}` : '';
       const tooltip = ready
-        ? `${t('brand')}: ${t('connected')} (${models.length})`
-        : `${t('brand')}: ${summary}`;
+        ? `${t('brand')} · ${modeLabel} (${models.length})${quotaTooltip}`
+        : `${t('brand')} · ${summary}`;
 
       function open() {
         setLoadError(null);
         dialog.current?.showModal();
-        fetchStatus(false);
+        fetchStatus({ manual: false, force: false });
       }
 
       function close() {
         dialog.current?.close();
       }
 
-      function modelRow(model) {
-        const image = Array.isArray(model.input) && model.input.includes('image') ? t('imageSupport') : t('textOnly');
-        const modelQuota = status?.mode !== 'direct' && promotion && promotion.model === model.id && promotionRemaining !== null
-          ? `${t('quotaRemaining')} ${formatPercent(promotionRemaining)}`
-          : null;
-        return h('li', { key: model.id, className: 'fcc-model', 'data-model-id': model.id },
-          h('div', { className: 'fcc-model-top' },
-            h('strong', null, model.name || model.id),
-            modelQuota && h('span', { className: 'fcc-model-quota' }, modelQuota)),
-          h('div', { className: 'fcc-model-meta' },
-            h('span', null, `${t(model.contextMeasured ? 'contextMeasuredLabel' : 'contextLabel')} ${formatCount(model.contextWindow)}`),
-            h('span', null, `${t('outputLabel')} ${formatCount(model.maxTokens)}`),
-            h('span', null, image)));
-      }
-
-      function directPanel() {
+      function connectionCard() {
         const starting = authState.phase === 'starting';
         const signingOut = authState.phase === 'signing_out';
-        const accountParts = [direct.account?.name, direct.account?.email].filter(part => typeof part === 'string' && part.trim());
-        let content;
-        if (directActive && directSignedIn) {
-          content = [
-            h('strong', { key: 'title' }, t('directSignedInTitle')),
-            h('p', { key: 'hint', className: 'fcc-muted' }, t('directSignedInHint')),
-            accountParts.length > 0 && h('p', { key: 'account', className: 'fcc-muted fcc-account' }, `${t('directAccount')} · ${accountParts.join(' · ')}`),
-            h('div', { key: 'actions', className: 'fcc-actions' },
-              h('button', {
-                type: 'button', className: 'fcc-button', disabled: signingOut, onClick: logoutDirect,
-              }, signingOut ? t('directLoggingOut') : t('directLogout'))),
-          ];
-        } else if (pendingCode) {
+        const testingAny = testState?.phase === 'pending';
+
+        let rightMeta = null;
+        if (!pendingCode && directMode && accountDisplay) {
+          rightMeta = h('span', { className: 'fcc-meta-right', title: accountDisplay }, accountDisplay);
+        } else if (!pendingCode && ready && !directMode && relayHost) {
+          rightMeta = h('span', { className: 'fcc-meta-right', title: status.relay.origin }, relayHost);
+        } else if (!pendingCode && statusDetail) {
+          rightMeta = h('span', { className: 'fcc-code-badge' }, statusDetail);
+        }
+
+        let body;
+        if (pendingCode) {
           const openUri = pendingAuth.verificationUriComplete || pendingAuth.verificationUri;
           const expiry = formatClock(pendingAuth.expiresAt);
-          content = [
-            h('strong', { key: 'title' }, t('directPendingTitle')),
-            h('p', { key: 'hint', className: 'fcc-muted' }, t('directPendingHint')),
-            openUri && h('div', { key: 'open', className: 'fcc-actions' },
-              h('a', {
+          body = [
+            h('button', {
+              key: 'code',
+              type: 'button',
+              className: 'fcc-code-box',
+              onClick: copyCode,
+              'aria-label': `${t('directCode')} ${pendingCode}`,
+            },
+            h('span', { className: 'fcc-code' }, pendingCode),
+            h('span', { className: 'fcc-button fcc-button-sm' }, copied ? t('copied') : t('copy'))),
+            h('div', { key: 'actions', className: 'fcc-actions' },
+              openUri && h('a', {
                 className: 'fcc-button fcc-button-primary fcc-link',
                 href: openUri,
                 target: '_blank',
                 rel: 'noopener noreferrer',
-              }, t('directOpen'))),
-            h('div', { key: 'code' },
-              h('div', { className: 'fcc-muted' }, t('directCode')),
-              h('div', { className: 'fcc-code', 'aria-label': `${t('directCode')} ${pendingCode}` }, pendingCode)),
-            h('p', { key: 'polling', className: 'fcc-muted' }, `${t('directPolling')}${expiry ? ` · ${t('directExpires')}${expiry}` : ''}`),
-            h('div', { key: 'actions', className: 'fcc-actions' },
+              }, t('directOpen')),
               h('button', { type: 'button', className: 'fcc-button', onClick: cancelLogin }, t('directCancel'))),
+            h('p', { key: 'polling', className: 'fcc-muted' },
+              `${t('directPolling')}${expiry ? ` · ${t('directExpires')}${expiry}` : ''}`),
           ];
-        } else if (direct.needsLogin) {
-          content = [
-            h('strong', { key: 'title' }, t('directExpiredTitle')),
-            h('p', { key: 'hint', className: 'fcc-muted' }, t('directExpiredHint')),
+        } else if (ready) {
+          body = [
             h('div', { key: 'actions', className: 'fcc-actions' },
               h('button', {
-                type: 'button', className: 'fcc-button fcc-button-primary', disabled: starting, onClick: startLogin,
-              }, starting ? t('directStarting') : t('directLogin'))),
+                type: 'button',
+                className: 'fcc-button fcc-button-primary',
+                disabled: !models.length || testingAny,
+                onClick: () => runTest(models[0]?.id),
+              }, testingAny ? t('testing') : t('test')),
+              h('button', {
+                type: 'button',
+                className: 'fcc-button',
+                disabled: refreshing,
+                onClick: () => fetchStatus({ manual: true, force: true }),
+              }, refreshing ? t('refreshing') : t('refresh')),
+              h('span', { className: 'fcc-actions-end' },
+                directMode
+                  ? (confirmLogout
+                      ? [
+                          h('button', {
+                            key: 'confirm',
+                            type: 'button',
+                            className: 'fcc-button fcc-button-danger fcc-button-sm',
+                            disabled: signingOut,
+                            onClick: logoutDirect,
+                          }, signingOut ? t('directLoggingOut') : t('directConfirmLogout')),
+                          h('button', {
+                            key: 'cancel',
+                            type: 'button',
+                            className: 'fcc-button fcc-button-ghost fcc-button-sm',
+                            disabled: signingOut,
+                            onClick: cancelLogoutConfirm,
+                          }, t('directCancel')),
+                        ]
+                      : h('button', {
+                          type: 'button',
+                          className: 'fcc-button fcc-button-ghost fcc-button-sm',
+                          disabled: signingOut,
+                          onClick: requestLogoutConfirm,
+                        }, signingOut ? t('directLoggingOut') : t('directLogout')))
+                  : h('button', {
+                      type: 'button',
+                      className: 'fcc-button fcc-button-ghost fcc-button-sm',
+                      disabled: starting,
+                      onClick: startLogin,
+                    }, starting ? t('directStarting') : t(direct.needsLogin ? 'directRelogin' : 'directSwitch')))),
           ];
         } else {
-          content = [
-            h('strong', { key: 'title' }, t('directSignedOutTitle')),
-            h('p', { key: 'hint', className: 'fcc-muted' }, t('directSignedOutHint')),
+          const canLogin = status !== null || !loadError;
+          body = [
+            statusHint && h('p', { key: 'hint', className: 'fcc-muted' }, statusHint),
             h('div', { key: 'actions', className: 'fcc-actions' },
+              canLogin && h('button', {
+                type: 'button',
+                className: 'fcc-button fcc-button-primary',
+                disabled: starting,
+                onClick: startLogin,
+              }, starting ? t('directStarting') : t('directLogin')),
               h('button', {
-                type: 'button', className: 'fcc-button fcc-button-primary', disabled: starting, onClick: startLogin,
-              }, starting ? t('directStarting') : t('directLogin'))),
+                type: 'button',
+                className: 'fcc-button',
+                disabled: refreshing,
+                onClick: () => fetchStatus({ manual: true, force: true }),
+              }, refreshing ? t('refreshing') : t('refresh'))),
           ];
         }
-        return h('section', { className: 'fcc-card', 'aria-label': t('directHeading') },
-          h('div', { className: 'fcc-statusline' },
-            h('span', { className: `fcc-dot ${directActive && directSignedIn ? 'is-ready' : direct.needsLogin ? 'is-warn' : ''}` }),
-            h('strong', null, t('directHeading'))),
-          ...content,
-          direct.remoteError && directActive && h('p', { className: 'fcc-muted' }, `${t('technicalCode')} · ${direct.remoteError}`),
-          authState.phase === 'error' && authState.message && h('p', { className: 'fcc-message is-error', role: 'alert' }, authState.message),
-          h('p', { className: 'fcc-muted' }, t('directPrivacyNote')));
+
+        const feedback = [];
+        if (direct.remoteError && directActive && !pendingCode) {
+          feedback.push(h('div', { key: 'remote-err', className: 'fcc-banner is-error', role: 'alert' },
+            h('span', null, `${t('technicalCode')} · ${direct.remoteError}`)));
+        }
+        if (authState.phase === 'error' && authState.message) {
+          feedback.push(h('div', { key: 'auth-err', className: 'fcc-banner is-error', role: 'alert' },
+            h('span', null, authState.message),
+            h('button', {
+              type: 'button', className: 'fcc-banner-dismiss', 'aria-label': t('dismiss'), onClick: () => setAuthState({ phase: 'idle' }),
+            }, '×')));
+        }
+        if (loadError && status) {
+          feedback.push(h('div', { key: 'load-err', className: 'fcc-banner is-error', role: 'alert' },
+            h('span', null, `${t('statusFailed')}${loadError}`)));
+        }
+        if (testState && testState.phase !== 'pending') {
+          const seconds = Number.isFinite(testState.latencyMs) ? ` · ${(testState.latencyMs / 1000).toFixed(1)}s` : '';
+          const message = testState.phase === 'ok'
+            ? `${testState.modelName}: ${testState.text}${seconds}`
+            : `${t('testFailed')}${testState.modelName} — ${testState.text}`;
+          feedback.push(h('div', {
+            key: 'test-res',
+            className: `fcc-banner ${testState.phase === 'ok' ? 'is-ok' : 'is-error'}`,
+            role: 'status',
+          },
+          h('span', null, message),
+          h('button', {
+            type: 'button', className: 'fcc-banner-dismiss', 'aria-label': t('dismiss'), onClick: () => setTestState(null),
+          }, '×')));
+        }
+
+        return h('section', { className: 'fcc-card', 'aria-label': t('statusHeading') },
+          h('div', { className: 'fcc-card-head' },
+            h('div', { className: 'fcc-statusline' },
+              h('span', { className: `fcc-dot ${dotClass}` }),
+              h('span', null, statusTitle)),
+            rightMeta),
+          ...body,
+          ...feedback);
       }
 
       function quotaSection() {
         if (directMode) {
-          const today = directUsage?.today && typeof directUsage.today === 'object' ? directUsage.today : {};
-          const totals = directUsage?.totals && typeof directUsage.totals === 'object' ? directUsage.totals : {};
-          const used = Number.isFinite(today.usedRatio) ? Math.max(0, today.usedRatio) : null;
-          const remaining = Number.isFinite(today.remainingRatio)
-            ? Math.max(0, Math.min(1, today.remainingRatio))
-            : used === null ? null : Math.max(0, 1 - used);
-          const available = remaining === null || remaining > 0;
-          const bar = used === null ? 0 : Math.min(100, Math.max(0, used * 100));
-          const reset = today.resetsAt ? formatReset(today.resetsAt) : null;
-          const observed = direct.usageFetchedAt ? formatClock(direct.usageFetchedAt) : null;
+          const cards = [];
+          if (promotion) {
+            cards.push(h('div', { key: 'promotion', className: 'fcc-quota-card' },
+              h('div', { className: 'fcc-quota-top' },
+                h('span', { className: 'fcc-quota-label' }, `${promotion.label || promotion.model} · ${t('quotaPromotionSuffix')}`),
+                h('span', { className: `fcc-quota-remaining ${promotionOk ? '' : 'is-off'}` },
+                  `${t('quotaRemaining')} ${formatPercent(promotionRemaining)}`)),
+              h('div', {
+                className: 'fcc-quota-track',
+                role: 'progressbar',
+                'aria-label': `${promotion.label || promotion.model} ${t('quotaUsed')}`,
+                'aria-valuemin': 0,
+                'aria-valuemax': 100,
+                ...(promotionUsed === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, promotionUsed) * 100) }),
+              }, h('div', { className: `fcc-quota-fill ${promotionOk ? '' : 'is-off'}`, style: { width: `${promotionBar}%` } })),
+              h('div', { className: 'fcc-quota-meta' },
+                h('span', null, `${t('quotaUsed')} ${formatPercent(promotionUsed)}`),
+                !promotionOk && h('span', null, promotionRemaining === 0 ? t('quotaExhausted') : t('quotaNotAvailable')),
+                promotionReset && h('span', null, `${t('quotaReset')}${promotionReset}`))));
+          }
+          if (directUsage) {
+            cards.push(h('div', { key: 'today', className: 'fcc-quota-card' },
+              h('div', { className: 'fcc-quota-top' },
+                h('span', { className: 'fcc-quota-label' }, t('quotaToday')),
+                h('span', { className: `fcc-quota-remaining ${directWarn ? 'is-off' : ''}` },
+                  `${t('quotaRemaining')} ${formatPercent(directRemaining)}`)),
+              h('div', {
+                className: 'fcc-quota-track',
+                role: 'progressbar',
+                'aria-label': `${t('quotaToday')} ${t('quotaUsed')}`,
+                'aria-valuemin': 0,
+                'aria-valuemax': 100,
+                ...(directUsed === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, directUsed) * 100) }),
+              }, h('div', { className: `fcc-quota-fill ${directWarn ? 'is-off' : ''}`, style: { width: `${directBar}%` } })),
+              h('div', { className: 'fcc-quota-meta' },
+                h('span', null, `${t('quotaUsed')} ${formatPercent(directUsed)}`),
+                !directAvailable && h('span', null, t('quotaExhausted')),
+                directReset && h('span', null, `${t('quotaReset')}${directReset}`),
+                Number.isFinite(directTotals.tokens) && h('span', null, `${t('quotaTokens')} ${formatCount(directTotals.tokens)}`),
+                Number.isFinite(directTotals.messages) && h('span', null, `${t('quotaMessages')} ${formatCount(directTotals.messages)}`))));
+          }
           return h('section', { className: 'fcc-section', 'aria-label': t('quotaHeading') },
-            h('div', { className: 'fcc-quota-head' },
+            h('div', { className: 'fcc-section-head' },
               h('h3', null, t('quotaHeading')),
-              observed && h('span', { className: 'fcc-muted' }, `${t('directUsageSource')} · ${t('quotaUpdated')}${observed}`)),
-            directUsage
-              ? h('div', { className: 'fcc-quota-card' },
-                  h('div', { className: 'fcc-quota-top' },
-                    h('strong', null, t('directUsageToday')),
-                    h('span', { className: `fcc-quota-remaining ${available ? '' : 'is-off'}` },
-                      `${t('quotaRemaining')} ${formatPercent(remaining)}`)),
-                  h('div', {
-                    className: 'fcc-quota-track',
-                    role: 'progressbar',
-                    'aria-label': `${t('directUsageToday')} ${t('quotaUsed')}`,
-                    'aria-valuemin': 0,
-                    'aria-valuemax': 100,
-                    ...(used === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, used) * 100) }),
-                  }, h('div', { className: `fcc-quota-fill ${available ? '' : 'is-off'}`, style: { width: `${bar}%` } })),
-                  h('div', { className: 'fcc-quota-meta' },
-                    h('span', null, `${t('quotaUsed')} ${formatPercent(used)}`),
-                    h('span', null, available ? t('quotaAvailable') : t('quotaExhausted')),
-                    reset && h('span', null, `${t('directUsageReset')}${reset}`)),
-                  (Number.isFinite(totals.tokens) || Number.isFinite(totals.messages)) && h('div', { className: 'fcc-quota-meta' },
-                    Number.isFinite(totals.tokens) && h('span', null, `${t('directUsageTokens')} ${formatCount(totals.tokens)}`),
-                    Number.isFinite(totals.messages) && h('span', null, `${t('directUsageMessages')} ${formatCount(totals.messages)}`)),
-                  h('p', { className: 'fcc-muted' }, t('directUsageNote')))
-              : h('p', { className: 'fcc-muted' }, t('directUsageUnavailable')));
+              directObserved && h('span', { className: 'fcc-muted' }, directObserved)),
+            cards.length > 0 ? cards : h('p', { className: 'fcc-muted' }, t('quotaUnavailable')));
         }
-        return h('section', { className: 'fcc-section', 'aria-label': t('quotaHeading') },
-          h('div', { className: 'fcc-quota-head' },
-            h('h3', null, t('quotaHeading')),
-            quota && quotaObserved && h('span', { className: 'fcc-muted' }, `${t('quotaSource')} · ${t('quotaUpdated')}${quotaObserved}`)),
-          promotion
-            ? h('div', { className: 'fcc-quota-card' },
-                h('div', { className: 'fcc-quota-top' },
-                  h('strong', null, `${promotion.label || promotion.model} · ${t('quotaPromotionSuffix')}`),
-                  h('span', { className: `fcc-quota-remaining ${promotionOk ? '' : 'is-off'}` },
-                    `${t('quotaRemaining')} ${formatPercent(promotionRemaining)}`)),
-                h('div', {
-                  className: 'fcc-quota-track',
-                  role: 'progressbar',
-                  'aria-label': `${promotion.label || promotion.model} ${t('quotaUsed')}`,
-                  'aria-valuemin': 0,
-                  'aria-valuemax': 100,
-                  ...(promotionUsed === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, promotionUsed) * 100) }),
-                }, h('div', { className: `fcc-quota-fill ${promotionOk ? '' : 'is-off'}`, style: { width: `${promotionBar}%` } })),
-                h('div', { className: 'fcc-quota-meta' },
-                  h('span', null, `${t('quotaUsed')} ${formatPercent(promotionUsed)}`),
-                  h('span', null, promotionOk ? t('quotaAvailable') : (promotionRemaining === 0 ? t('quotaExhausted') : t('quotaNotAvailable'))),
-                  promotionReset && h('span', null, `${t('quotaReset')}${promotionReset}`)),
-                h('p', { className: 'fcc-muted' }, t('quotaOtherModels')),
-                h('p', { className: 'fcc-muted' }, t('quotaPreviewNote')))
-            : h('p', { className: 'fcc-muted' }, t('quotaUnavailable')));
+        if (ready && promotion) {
+          return h('section', { className: 'fcc-section', 'aria-label': t('quotaHeading') },
+            h('div', { className: 'fcc-section-head' },
+              h('h3', null, t('quotaHeading')),
+              quotaObserved && h('span', { className: 'fcc-muted' }, quotaObserved)),
+            h('div', { className: 'fcc-quota-card' },
+              h('div', { className: 'fcc-quota-top' },
+                h('span', { className: 'fcc-quota-label' }, `${promotion.label || promotion.model} · ${t('quotaPromotionSuffix')}`),
+                h('span', { className: `fcc-quota-remaining ${promotionOk ? '' : 'is-off'}` },
+                  `${t('quotaRemaining')} ${formatPercent(promotionRemaining)}`)),
+              h('div', {
+                className: 'fcc-quota-track',
+                role: 'progressbar',
+                'aria-label': `${promotion.label || promotion.model} ${t('quotaUsed')}`,
+                'aria-valuemin': 0,
+                'aria-valuemax': 100,
+                ...(promotionUsed === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, promotionUsed) * 100) }),
+              }, h('div', { className: `fcc-quota-fill ${promotionOk ? '' : 'is-off'}`, style: { width: `${promotionBar}%` } })),
+              h('div', { className: 'fcc-quota-meta' },
+                h('span', null, `${t('quotaUsed')} ${formatPercent(promotionUsed)}`),
+                !promotionOk && h('span', null, promotionRemaining === 0 ? t('quotaExhausted') : t('quotaNotAvailable')),
+                promotionReset && h('span', null, `${t('quotaReset')}${promotionReset}`))));
+        }
+        return null;
       }
+
+      function modelRow(model) {
+        const hasImage = Array.isArray(model.input) && model.input.includes('image');
+        const modelQuota = !directMode && promotion && promotion.model === model.id && promotionRemaining !== null
+          ? `${t('quotaRemaining')} ${formatPercent(promotionRemaining)}`
+          : null;
+        const result = modelResults[model.id];
+        const isTestingThis = testState?.phase === 'pending' && testState.modelId === model.id;
+        const anyTesting = testState?.phase === 'pending';
+        return h('li', { key: model.id, className: 'fcc-model', 'data-model-id': model.id },
+          h('div', { className: 'fcc-model-main' },
+            h('span', { className: 'fcc-model-name' }, model.name || model.id),
+            h('div', { className: 'fcc-model-meta' },
+              h('span', { title: formatCount(model.contextWindow) }, `${formatCompactTokens(model.contextWindow)} ${t('contextShort')}`),
+              h('span', { title: formatCount(model.maxTokens) }, `${formatCompactTokens(model.maxTokens)} ${t('outputShort')}`),
+              hasImage && h('span', { className: 'fcc-model-tag' }, t('imageBadge')),
+              modelQuota && h('span', { className: 'fcc-model-tag' }, modelQuota))),
+          h('div', { className: 'fcc-model-side' },
+            result && h('span', {
+              className: `fcc-model-result ${result.ok ? 'is-ok' : 'is-error'}`,
+              title: result.text,
+            }, result.ok
+              ? `✓${Number.isFinite(result.latencyMs) ? ` ${(result.latencyMs / 1000).toFixed(1)}s` : ''}`
+              : '!'),
+            ready && h('button', {
+              type: 'button',
+              className: 'fcc-button fcc-button-sm',
+              disabled: anyTesting,
+              onClick: () => runTest(model.id),
+            }, isTestingThis ? t('testing') : t('testShort'))));
+      }
+
+      const quotaBlock = quotaSection();
 
       return h(Fragment, null,
         h('style', null, css),
@@ -817,13 +1055,22 @@ window.__ModuleLoader__.load({
         },
         h(Mark, { size: 16 }),
         h('span', { className: `fcc-dot ${dotClass}` }),
-        h('span', { className: 'fcc-trigger-text' }, `${t('brand')} · ${summary}`)),
+        h('span', { className: 'fcc-trigger-text' }, ready ? t('brand') : `${t('brand')} · ${summary}`)),
         h('dialog', {
           ref: dialog,
           className: 'fcc-dialog',
           'aria-labelledby': titleId,
+          onClick(event) {
+            if (event.target === dialog.current) close();
+          },
           onClose() {
+            clearUiTimer('copy');
+            clearUiTimer('logout');
+            requests.current.test?.abort();
+            setCopied(false);
+            setConfirmLogout(false);
             setTestState(null);
+            setModelResults({});
             setLoadError(null);
             trigger.current?.focus();
           },
@@ -831,55 +1078,35 @@ window.__ModuleLoader__.load({
             if (event.key === 'Escape') event.stopPropagation();
           },
         },
-        h('header', { className: 'fcc-head' },
-          h('div', { className: 'fcc-title' },
-            h(Mark, { size: 30 }),
-            h('div', null,
-              h('h2', { id: titleId }, t('dialogTitle')),
-              h('small', null, t(status?.mode === 'direct' ? 'directSubtitle' : 'dialogSubtitle')))),
-          h('div', { className: 'fcc-actions' },
-            h('a', {
-              className: 'fcc-button fcc-button-primary fcc-link',
-              href: GITHUB_REPO_URL,
-              target: '_blank',
-              rel: 'noopener noreferrer',
-            }, t('starOnGithub')),
-            h('button', { type: 'button', className: 'fcc-button', onClick: close }, t('close')))),
-        h('div', { className: 'fcc-body' },
-          h('section', { className: 'fcc-card', 'aria-label': t('statusHeading') },
-            h('div', { className: 'fcc-statusline' },
-              h('span', { className: `fcc-dot ${dotClass}` }),
-              h('span', null, statusTitle)),
-            h('p', { className: 'fcc-muted' }, statusHint),
-            statusDetail && h('p', { className: 'fcc-muted' }, `${t('technicalCode')} · ${statusDetail}`),
-            ready && status?.mode !== 'direct' && status?.relay?.origin && h('p', { className: 'fcc-muted' }, `${t('relayLabel')} · ${status.relay.origin}`),
-            h('div', { className: 'fcc-actions' },
-              h('button', {
-                type: 'button', className: 'fcc-button', disabled: refreshing, onClick: () => fetchStatus(true),
-              }, refreshing ? t('refreshing') : t('refresh')),
+        h('div', { className: 'fcc-shell' },
+          h('header', { className: 'fcc-head' },
+            h('div', { className: 'fcc-title' },
+              h(Mark, { size: 26 }),
+              h('div', { className: 'fcc-title-row' },
+                h('h2', { id: titleId }, t('dialogTitle')),
+                h('span', { className: `fcc-pill ${pillClass}` }, modeLabel))),
+            h('div', { className: 'fcc-head-actions' },
+              h('a', {
+                className: 'fcc-button fcc-button-sm fcc-link',
+                href: GITHUB_REPO_URL,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('starOnGithub')),
               h('button', {
                 type: 'button',
-                className: 'fcc-button fcc-button-primary',
-                disabled: !ready || !models.length || testState?.phase === 'pending',
-                onClick: runTest,
-              }, testState?.phase === 'pending' ? t('testing') : t('test'))),
-            ready && h('p', { className: 'fcc-muted' }, t('testNote')),
-            testState && testState.phase !== 'pending' && h('p', {
-              className: `fcc-message ${testState.phase === 'ok' ? 'is-ok' : 'is-error'}`,
-              role: 'status',
-            }, testState.text),
-            loadError && status && h('p', { className: 'fcc-message is-error', role: 'alert' }, `${t('statusFailed')}${loadError}`),
-            loading && !status && h('p', { className: 'fcc-muted' }, t('checking'))),
-          directPanel(),
-          quotaSection(),
-          h('section', { className: 'fcc-section', 'aria-label': t('modelsHeading') },
-            h('h3', null, `${t('modelsHeading')}${models.length ? ` (${models.length})` : ''}`),
-            models.length
-              ? h('ul', { className: 'fcc-models' }, models.map(modelRow))
-              : h('p', { className: 'fcc-muted' }, t('modelsEmpty'))),
-          h('p', { className: 'fcc-muted' }, t('capabilityNote')),
-          h('p', { className: 'fcc-muted' }, t('usageHint')),
-          h('p', { className: 'fcc-muted' }, t(status?.mode === 'direct' ? 'directPrivacyNote' : 'privacyNote')))));
+                className: 'fcc-icon-btn',
+                'aria-label': t('close'),
+                title: t('close'),
+                onClick: close,
+              }, '×'))),
+          connectionCard(),
+          quotaBlock,
+          models.length > 0 && h('section', { className: 'fcc-section', 'aria-label': t('modelsHeading') },
+            h('div', { className: 'fcc-section-head' },
+              h('div', { className: 'fcc-section-title' },
+                h('h3', null, t('modelsHeading')),
+                h('span', { className: 'fcc-pill' }, String(models.length)))),
+            h('ul', { className: 'fcc-models' }, models.map(modelRow))))));
     }
 
     return {

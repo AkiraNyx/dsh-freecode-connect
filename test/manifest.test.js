@@ -133,3 +133,22 @@ test('client exposes a safe GitHub star link in the status dialog', () => {
   assert.match(source, /starOnGithub: '去 GitHub 点 ⭐'/);
   assert.match(source, /starOnGithub: 'Star on GitHub ⭐'/);
 });
+
+test('client removes unnecessary disclaimers and supports improved dialog interactions', () => {
+  const source = read('client.js');
+  for (const key of [
+    'directPrivacyNote',
+    'privacyNote',
+    'capabilityNote',
+    'usageHint',
+    'testNote',
+    'directUsageNote',
+    'quotaOtherModels',
+    'quotaPreviewNote',
+  ]) {
+    assert.equal(source.includes(key), false, `unexpected verbose hint key ${key}`);
+  }
+  assert.match(source, /event\.target === dialog\.current/);
+  assert.match(source, /navigator\.clipboard\?\.writeText/);
+  assert.match(source, /runTest\(model\.id\)/);
+});

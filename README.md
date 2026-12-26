@@ -51,7 +51,7 @@ PiAiAdapter（Anthropic Messages，流式 / 工具调用）
 - **流式与工具调用**：Anthropic Messages 协议，支持 DSH 的流式输出、工具定义与工具调用回合。
 - **自动跟随与回退**：中继模式每 2 秒检查配置，下一次请求前也会惰性刷新；FreeCode 重启后端口、密钥或目录变化会自动生效。直连登录期间优先直连，退出直连后自动回退到最后可用的中继。
 - **状态与连接测试**：输入框旁的 `FreeCode · 已连接` 标记可打开面板，查看当前模式、账号、模型和额度，并运行一次真实模型调用测试。
-- **双来源额度预览**：直连模式读取 FreeCode 账号用量接口的今日额度、重置时间、Token/消息统计；中继模式只读展示客户端缓存中的 Gemini Helium 活动额度。
+- **双额度条预览**：直连模式同时展示账号的 **Gemini Helium 活动额度** 与 **共享每日额度**（含重置时间、Token/消息统计），与 FreeCode 账号面板一致；中继模式只读展示客户端缓存中的 Gemini Helium 活动额度。
 - **可读的注册模型 ID 与展示名**：DSH 中注册为 `deepseek-flash-1214`、`muse-ember`、`gemini-helium`，主视图只显示对应展示名；`free`、`gemini-neon` 等 FreeCode 上游别名只在协议边界转换，不再作为注册名出现。
 - **实测上下文窗口**：DeepSeek Flash 1214 与 Gemini Helium 经上游逐级探测，有效上下文窗口均为 **1,048,576 tokens**，不再是 FreeCode 目录统一声明的 200K；Muse Ember 未取得直连目录，继续沿用目录声明值。
 - **GitHub Star 按钮**：状态面板标题栏提供 **去 GitHub 点 ⭐**，可直接打开项目仓库。
@@ -113,7 +113,7 @@ npm test
 
 1. 点击输入框右侧的 `FreeCode · 已连接` 打开状态面板，在 **直连模式** 区域点击 **浏览器登录**。
 2. 面板会显示设备码与 **打开授权页** 链接；在浏览器打开 FreeCode 授权页并确认设备码。插件在后台轮询，确认后自动切换为直连，无需再次点击。
-3. 登录成功后，面板显示 **浏览器直连已登录**、账号名，以及来自账号用量接口的今日额度、重置时间、Token 与消息统计。
+3. 登录成功后，面板显示 **浏览器直连已登录**、账号名，以及 **Gemini Helium 活动额度** 和 **共享每日额度** 两条进度条，并附带重置时间、Token 与消息统计。
 4. 需要回到中继模式时点击 **退出直连**；插件会删除本机凭据记录并回退到最后可用的桌面中继。
 
 直连模式的特点：
@@ -162,14 +162,13 @@ DSH 注册目录使用可读的模型 ID 与展示名；FreeCode 上游仍使用
 
 ### 直连模式：账号用量接口
 
-直连凭据生效时，插件调用 `GET https://api.freecode.sh/api/workspace/usage`，展示：
+直连凭据生效时，面板与 FreeCode 官方账号面板一样显示两条独立进度条：
 
-- **今日额度**：`today.usedRatio` / 剩余比例、进度条、可用状态。
-- **重置时间**：`today.resetsAt`，按本机时区显示。
-- **累计统计**：`totals.tokens` 与 `totals.messages`。
-- 数据来源标记为“来自 FreeCode 账号用量接口 · 更新于 HH:mm:ss”。
+- **Gemini Helium · 活动额度**：来自 `GET /api/workspace/funded-models` 的 `promotion`（或 `astraPromotion`），展示已用/剩余比例、可用状态和重置时间。手动刷新会绕过缓存窗口重新拉取，不再依赖桌面客户端可能过期的 Local Storage 缓存。
+- **共享每日额度**：来自 `GET /api/workspace/usage` 的 `today.usedRatio` / `today.resetsAt`，并附带 `totals.tokens` 与 `totals.messages` 累计统计。
+- 两条额度都归一化为安全的比例、标签、可用状态与重置时间；状态接口不返回 access token、refresh token 或 DPoP 私钥。
 
-这是账号级每日免费模型额度，不是逐模型拆账。实测账号的直连目录没有 Muse，因此不能为 Muse 单独显示一个额度数字；只能看到账号今日额度的整体使用比例与总 Token/消息数。直连状态接口只向浏览器返回归一化后的比例、重置时间与总量，不返回 access token、refresh token 或 DPoP 私钥。
+共享每日额度是账号级汇总，不是逐模型账单。实测账号的直连目录没有 Muse，因此 Muse 不单独显示额度数字；Helium 活动额度与共享每日额度分别展示，不能互相替代。
 
 ### 中继模式：客户端活动额度缓存
 
@@ -282,7 +281,7 @@ FreeCode 桌面运行时 `local/runtime.mjs` 写有统一常量 `FUNDED_MODEL_LI
 - **中继模式依赖桌面客户端**：中继模式接入客户端自带的本机中继，客户端关闭后请求会失败。可启用浏览器直连模式脱离客户端。
 - **直连模式是非官方逆向能力**：依赖 FreeCode 公开 CLI 客户端的设备流、DPoP、机器身份头与当前 `0.1.0-rc.2037` 版本契约；FreeCode 更新协议或客户端版本后可能失效，并可能带来账号或服务条款风险。
 - **直连目录可能少于桌面中继**：实测账号直连只列出 DeepSeek 与 Helium，Muse 不在 funded-models 中且上游以 `unsupported_model_route` 拒绝。直连推理只注册上游实际授予的模型，不会把中继目录强行合并进来。
-- **直连用量是账号级汇总**：今日额度与 Token/消息总量来自 `/api/workspace/usage`，不是逐模型账单；直连目录没有的模型无法在直连模式单独使用或统计。
+- **直连共享每日额度是账号级汇总**：`today.usedRatio` 与 Token/消息总量来自 `/api/workspace/usage`，不是逐模型账单；Helium 活动额度单独来自 funded-models 的 promotion 字段。
 - **跟随 FreeCode 的目录**：模型名称、可用性、额度与声明能力由 FreeCode 决定；不同账号看到的模型可能不同。
 - **中继额度预览不完整**：中继模式只展示客户端缓存中已有的 Gemini Helium 活动额度；账号级每日用量需要直连模式。
 - **上下文与能力边界**：DeepSeek Flash 1214、Gemini Helium 的 1,048,576 上下文为实测有效值；Muse Ember 上下文、所有模型的最大输出长度与图片输入仍是目录声明值，未经逐项生成基准测试。
@@ -293,7 +292,7 @@ FreeCode 桌面运行时 `local/runtime.mjs` 写有统一常量 `FUNDED_MODEL_LI
 ## 开发
 
 ```powershell
-npm test          # 36 项单元与清单测试，纯 Node，不需要启动 DSH
+npm test          # 38 项单元与清单测试，纯 Node，不需要启动 DSH
 npm run check     # 全部语法检查 + 测试
 npm pack --dry-run
 ```

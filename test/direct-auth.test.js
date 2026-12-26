@@ -5,6 +5,7 @@ import {
   createDirectController,
   DIRECT_RECORD_ID,
   normalizeDirectCatalog,
+  normalizeDirectPromotion,
   normalizeDirectUsage,
   restoreDirectToolRequest,
   TOOL_ALIAS_RECORD_ID,
@@ -105,6 +106,28 @@ test('normalizers keep only safe catalog and account-usage fields', () => {
     today: { usedRatio: 0.25, remainingRatio: 0.75, resetsAt: '2026-12-27T00:00:00Z' },
     totals: { tokens: 99, messages: 3 },
   });
+  const withPromotion = normalizeDirectCatalog({
+    models: [{ id: 'gemini-neon', label: 'Gemini Helium' }],
+    promotion: { model: 'gemini-neon', label: 'Gemini Helium', usedRatio: 0.16, available: true, resetsAt: '2027-01-02T01:43:46.592Z', secret: 'drop' },
+    astraPromotion: { model: 'gpt-astra', label: 'GPT Astra', usedRatio: 0.5, available: false },
+  });
+  assert.deepEqual(withPromotion.promotion, {
+    model: 'gemini-helium',
+    label: 'Gemini Helium',
+    usedRatio: 0.16,
+    remainingRatio: 0.84,
+    available: true,
+    resetsAt: '2027-01-02T01:43:46.592Z',
+  });
+  assert.deepEqual(withPromotion.astraPromotion, {
+    model: 'gpt-astra',
+    label: 'GPT Astra',
+    usedRatio: 0.5,
+    remainingRatio: 0.5,
+    available: false,
+  });
+  assert.equal(normalizeDirectPromotion({ model: 'gemini-neon', usedRatio: 1.2, available: true }).remainingRatio, 0);
+  assert.equal(normalizeDirectPromotion({ model: 'gemini-neon', usedRatio: Number.NaN }), undefined);
 });
 
 test('device login stores rotating credentials, signs requests, and refreshes once under concurrency', async () => {
@@ -358,4 +381,59 @@ test('streaming direct responses hide long vertex ids behind persisted aliases r
   const third = await reloaded.authenticatedFetch(INFERENCE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: replayBody });
   assert.equal(third.status, 200);
   assert.equal(JSON.parse(reloadedBodies[0]).messages[1].content[0].id, fullId);
+});
+
+test('status with force=true refreshes remote catalog and usage within stale window', async () => {
+  const credentials = memoryCredentials();
+  const jwk = await generateJwk();
+  await credentials.modifyRecord(DIRECT_RECORD_ID, async () => ({
+    kind: 'grant',
+    payload: {
+      accessToken: 'access-token',
+      refreshToken: 'refresh-token',
+      expiresAt: Date.now() + 3_600_000,
+      dpopJwk: jwk,
+      machineIdentity: 'test-machine',
+      installId: 'h1_test',
+      platform: 'win32',
+      arch: 'x64',
+      timezone: 'UTC',
+      account: { name: 'Test User', email: 'test@example.invalid' },
+    },
+  }));
+  let usageCalls = 0;
+  let catalogCalls = 0;
+  let clock = Date.now();
+  const fetchImpl = async (input) => {
+    const url = typeof input === 'string' ? input : input.url;
+    if (url === `${API}/api/workspace/funded-models`) {
+      catalogCalls += 1;
+      return json({ models: [{ id: 'free', label: 'DeepSeek Flash 1214' }], defaultModel: 'free' });
+    }
+    if (url === `${API}/api/workspace/usage`) {
+      usageCalls += 1;
+      return json({ usage: { today: { usedRatio: usageCalls * 0.1 }, totals: { tokens: usageCalls * 100, messages: usageCalls } } });
+    }
+    return json({ error: 'not_found' }, 404);
+  };
+  const controller = createDirectController({ credentials, fetchImpl, now: () => clock });
+  await controller.ready();
+
+  const first = await controller.status({ refresh: true });
+  assert.equal(catalogCalls, 1);
+  assert.equal(usageCalls, 1);
+  assert.equal(first.usage.totals.messages, 1);
+
+  // Within DIRECT_USAGE_STALE_MS, normal refresh uses cached usage.
+  clock += 1_000;
+  const cached = await controller.status({ refresh: true });
+  assert.equal(catalogCalls, 1);
+  assert.equal(usageCalls, 1);
+  assert.equal(cached.usage.totals.messages, 1);
+
+  // force: true bypasses the stale window and fetches fresh data.
+  const forced = await controller.status({ refresh: true, force: true });
+  assert.equal(catalogCalls, 2);
+  assert.equal(usageCalls, 2);
+  assert.equal(forced.usage.totals.messages, 2);
 });

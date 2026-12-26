@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.0
+
+- Ship the optimized status-dialog UI: cleaner visual hierarchy and compact model rows, per-model connection tests, device-code copy feedback, backdrop-click dismissal, and confirmation before direct-mode logout.
+- Remove verbose disclaimer text from the dialog while keeping the measured-context and quota information visible.
+- Manual refresh now calls `/api/freecode/status?force=1`, bypassing the direct usage stale window so account quotas update immediately.
+- Direct mode now shows **two independent quota bars** like FreeCode's account panel: **Gemini Helium promotion quota** from the funded-models `promotion` / `astraPromotion` data, plus the **shared daily allowance** and token/message totals from account usage.
+- Normalize promotional quota fields safely (`model`, `label`, `usedRatio`, `remainingRatio`, `available`, `resetsAt`) and expose them only as status metadata.
+- Update English/Chinese quota labels (`Shared daily allowance` / `共享每日额度`) and documentation; 38 tests pass.
+
 ## 2.1.0
 
 - Measure live upstream context windows instead of trusting FreeCode's uniform 200K catalog declaration.

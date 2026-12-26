@@ -249,9 +249,9 @@ export function apply(ctx) {
     return buildProfiles(directSnapshot(), 'direct');
   }
 
-  async function buildStatus() {
+  async function buildStatus({ force = false } = {}) {
     runtime.refresh();
-    const directStatus = await direct.status({ refresh: true });
+    const directStatus = await direct.status({ refresh: true, force });
     const snapshot = runtime.relaySnapshot();
     const registered = runtime.registered();
     const registrationError = runtime.registrationError();
@@ -481,9 +481,11 @@ export function apply(ctx) {
       path: `${ROUTE_PREFIX}/status`,
       methods: ['GET'],
       requestBody: 'buffered',
-      async fetch() {
+      async fetch(request) {
         try {
-          return reply(await buildStatus());
+          const url = request?.url ? new URL(request.url, 'http://localhost') : null;
+          const force = url?.searchParams.get('force') === '1';
+          return reply(await buildStatus({ force }));
         } catch {
           return reply({ ok: false, code: 'status_failed' }, 500);
         }
