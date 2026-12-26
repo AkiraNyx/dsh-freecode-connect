@@ -30,6 +30,7 @@ import {
   buildModelDescriptors,
   canonicalPublicModelId,
   defaultRelayConfigPath,
+  measuredContextWindow,
   probeRelay,
   publicRelayView,
   readRelaySnapshot,
@@ -237,7 +238,7 @@ export function apply(ctx) {
       apiRoot: DIRECT_API_BASE,
       models: catalog.models.map(model => ({
         ...model,
-        contextWindow: DEFAULT_CONTEXT_WINDOW,
+        contextWindow: measuredContextWindow(model.id) ?? DEFAULT_CONTEXT_WINDOW,
         maxTokens: DEFAULT_MAX_TOKENS,
         input: [...DIRECT_MODEL_INPUT],
       })),
@@ -269,6 +270,7 @@ export function apply(ctx) {
         id: model.id,
         name: model.name,
         contextWindow: model.contextWindow,
+        contextMeasured: measuredContextWindow(wireModelId(model.id)) !== undefined,
         maxTokens: model.maxTokens,
         input: [...model.input],
       }));

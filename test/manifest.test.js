@@ -123,3 +123,13 @@ test('client dictionaries have identical key sets', () => {
   assert.deepEqual(zhKeys, enKeys);
   assert.equal(new Set(zhKeys).size, zhKeys.length);
 });
+
+test('client exposes a safe GitHub star link in the status dialog', () => {
+  const source = read('client.js');
+  assert.match(source, /GITHUB_REPO_URL = 'https:\/\/github\.com\/Phoeky\/dsh-freecode-connect'/);
+  assert.match(source, /href: GITHUB_REPO_URL/);
+  assert.match(source, /target: '_blank'/);
+  assert.match(source, /rel: 'noopener noreferrer'/);
+  assert.match(source, /starOnGithub: '去 GitHub 点 ⭐'/);
+  assert.match(source, /starOnGithub: 'Star on GitHub ⭐'/);
+});

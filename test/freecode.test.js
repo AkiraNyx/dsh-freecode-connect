@@ -14,6 +14,7 @@ import {
   buildModelDescriptors,
   canonicalPublicModelId,
   defaultRelayConfigPath,
+  measuredContextWindow,
   normalizeRelayBaseURL,
   parseFreecodeConfig,
   probeRelay,
@@ -78,9 +79,9 @@ test('parseFreecodeConfig extracts relay endpoint, key and normalized catalog', 
   assert.equal(snapshot.baseURL, 'http://127.0.0.1:29565/v1');
   assert.equal(snapshot.apiKey, TEST_KEY);
   assert.deepEqual(snapshot.models, [
-    { id: 'free', publicId: 'deepseek-flash-1214', name: 'DeepSeek Flash 1214', contextWindow: 200000, maxTokens: 32768, input: ['text', 'image'] },
+    { id: 'free', publicId: 'deepseek-flash-1214', name: 'DeepSeek Flash 1214', contextWindow: 1048576, maxTokens: 32768, input: ['text', 'image'] },
     { id: 'muse-ember', publicId: 'muse-ember', name: 'Muse Ember 1.1', contextWindow: 128000, maxTokens: 16384, input: ['text', 'image'] },
-    { id: 'gemini-neon', publicId: 'gemini-helium', name: 'Gemini Helium', contextWindow: 64000, maxTokens: 64000, input: ['text'] },
+    { id: 'gemini-neon', publicId: 'gemini-helium', name: 'Gemini Helium', contextWindow: 1048576, maxTokens: 100000, input: ['text'] },
   ]);
 });
 
@@ -110,7 +111,7 @@ test('profile signature ignores key-only rotation but changes with relay or cata
   assert.notEqual(moved.signature, base.signature);
 
   const changedCatalog = fixture();
-  changedCatalog.providers.freecode.models.free.limit.context = 100000;
+  changedCatalog.providers.freecode.models['muse-ember'].limit.context = 100000;
   const renamed = parseFreecodeConfig(changedCatalog);
   assert.notEqual(renamed.signature, base.signature);
 
@@ -144,6 +145,16 @@ test('registered model ids are readable and map back to FreeCode wire aliases', 
   assert.equal(canonicalPublicModelId('gemini-neon'), 'gemini-helium');
   assert.equal(canonicalPublicModelId('free'), 'deepseek-flash-1214');
   assert.equal(canonicalPublicModelId('muse-ember'), 'muse-ember');
+});
+
+test('measured context windows override uniform catalog declarations only for measured models', () => {
+  assert.equal(measuredContextWindow('free'), 1_048_576);
+  assert.equal(measuredContextWindow('gemini-neon'), 1_048_576);
+  assert.equal(measuredContextWindow('muse-ember'), undefined);
+  const snapshot = parseFreecodeConfig(fixture());
+  assert.equal(snapshot.models.find(model => model.id === 'free').contextWindow, 1_048_576);
+  assert.equal(snapshot.models.find(model => model.id === 'gemini-neon').contextWindow, 1_048_576);
+  assert.equal(snapshot.models.find(model => model.id === 'muse-ember').contextWindow, 128_000);
 });
 
 test('normalizeRelayBaseURL refuses non-loopback or malformed relays', () => {
@@ -230,7 +241,7 @@ test('buildModelDescriptors targets Anthropic Messages at the API root', () => {
     reasoning: false,
     input: ['text', 'image'],
     cost: { ...NO_COST },
-    contextWindow: 200000,
+    contextWindow: 1048576,
     maxTokens: 32768,
   });
   assert.deepEqual(descriptors[2].input, ['text']);

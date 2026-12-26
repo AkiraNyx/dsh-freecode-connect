@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.0
+
+- Measure live upstream context windows instead of trusting FreeCode's uniform 200K catalog declaration.
+- Register DeepSeek Flash 1214 (`free`) and Gemini Helium (`gemini-neon`) with a measured **1,048,576-token** context window in both direct and relay modes.
+- DeepSeek accepted 1,048,569 input + 7 output tokens (= 1,048,576) and rejected 1,048,576 input tokens as too large; Gemini accepted 1,048,566 input tokens and rejected 1,048,586 near the same 1 Mi boundary.
+- Keep Muse Ember's catalog-declared context and all models' output/image declarations conservative because they were not independently measured in this round.
+- Label measured contexts as **实测上下文 / Measured context** in the status dialog; update capability notes and documentation with the probe evidence.
+- Add a **去 GitHub 点 ⭐ / Star on GitHub ⭐** button to the status dialog header, linking to the project repository with `noopener noreferrer`.
+
 ## 2.0.1
 
 - Fix direct-mode tool continuation after Gemini tool results: upstream encodes `thought_signature` inside very long `freecode_vertex_…` tool-use IDs, which pi-ai's 64-character Anthropic ID normalization truncated before replay.

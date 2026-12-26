@@ -53,6 +53,8 @@ PiAiAdapter（Anthropic Messages，流式 / 工具调用）
 - **状态与连接测试**：输入框旁的 `FreeCode · 已连接` 标记可打开面板，查看当前模式、账号、模型和额度，并运行一次真实模型调用测试。
 - **双来源额度预览**：直连模式读取 FreeCode 账号用量接口的今日额度、重置时间、Token/消息统计；中继模式只读展示客户端缓存中的 Gemini Helium 活动额度。
 - **可读的注册模型 ID 与展示名**：DSH 中注册为 `deepseek-flash-1214`、`muse-ember`、`gemini-helium`，主视图只显示对应展示名；`free`、`gemini-neon` 等 FreeCode 上游别名只在协议边界转换，不再作为注册名出现。
+- **实测上下文窗口**：DeepSeek Flash 1214 与 Gemini Helium 经上游逐级探测，有效上下文窗口均为 **1,048,576 tokens**，不再是 FreeCode 目录统一声明的 200K；Muse Ember 未取得直连目录，继续沿用目录声明值。
+- **GitHub Star 按钮**：状态面板标题栏提供 **去 GitHub 点 ⭐**，可直接打开项目仓库。
 - **普通代理启动脚本**：为需要代理出口的模型提供只作用于 FreeCode 子进程的启动脚本，无需开启 TUN，也不修改全局环境变量。
 
 ## 环境要求
@@ -131,11 +133,11 @@ npm test
 
 DSH 注册目录使用可读的模型 ID 与展示名；FreeCode 上游仍使用自己的内部别名，二者由插件的 API 边界适配器转换：
 
-| DSH 显示名 | DSH 注册模型 ID | FreeCode 上游别名 | 说明 |
-| --- | --- | --- | --- |
-| DeepSeek Flash 1214 | `deepseek-flash-1214` | `free` | 覆盖 FreeCode 配置里的旧长显示名 |
-| Muse Ember 1.1 | `muse-ember` | `muse-ember` | 注册 ID 与上游别名一致 |
-| Gemini Helium | `gemini-helium` | `gemini-neon` | 注册名不再显示 `neon`；可能需要普通代理或 TUN，见下文 |
+| DSH 显示名 | DSH 注册模型 ID | FreeCode 上游别名 | 上下文窗口 | 说明 |
+| --- | --- | --- | --- | --- |
+| DeepSeek Flash 1214 | `deepseek-flash-1214` | `free` | **1,048,576（实测）** | 覆盖 FreeCode 配置里的旧长显示名 |
+| Muse Ember 1.1 | `muse-ember` | `muse-ember` | 声明值（未实测） | 注册 ID 与上游别名一致 |
+| Gemini Helium | `gemini-helium` | `gemini-neon` | **1,048,576（实测）** | 注册名不再显示 `neon`；可能需要普通代理或 TUN，见下文 |
 
 > 上游别名只在请求发送前映射，不出现在 DSH 的模型目录、选择结果或错误消息中。升级到 1.3.0 后，**旧会话里保存的 `free` / `gemini-neon` 需要在 FreeCode 分组中重新选择一次模型**；模型目录不再列出旧别名，DSH 会把旧选择显示为“请选择模型”。适配器层仍保留旧 ID 的兼容映射，便于直接调用；新选择会保存为可读 ID。模型是否出现在目录中由 FreeCode 决定，可能随账号、地区和活动变化。
 
@@ -215,23 +217,26 @@ FreeCode 的 `promotion` 缓存字段当前只包含 **Gemini Helium 活动额�
 
 要查看账号级今日额度与 Token/消息总量，可启用直连模式；它读取的是账号接口，而不是客户端缓存。中继缓存预览可能比 FreeCode 界面稍有延迟。
 
-## 模型能力标注与 200K 上下文
+## 实测上下文窗口与能力标注
 
-面板中显示的上下文、最大输出与图片能力都标注为 **“声明”**，因为它们来自 FreeCode 客户端目录，而不是插件逐模型实测的结果。
+FreeCode 桌面运行时 `local/runtime.mjs` 写有统一常量 `FUNDED_MODEL_LIMITS = { context: 2e5, output: 32768 }`，生成的 `opencode.json` 也会把 200,000 写给所有 funded 模型。**这是桌面客户端的统一声明值，不等于上游真实容量。** 本插件对可访问的模型直接用上游返回的 `usage.input_tokens` / `usage.output_tokens` 做了逐级压力探测。
 
-FreeCode 桌面运行时 `local/runtime.mjs` 中写有统一常量：
+### 2026-12-26 实测结果
 
-```js
-var FUNDED_MODEL_LIMITS = Object.freeze({ context: 2e5, output: 32768 });
-```
+| 模型 | 观测到的接受上限 | 观测到的拒绝点 | 采用的 `contextWindow` |
+| --- | --- | --- | --- |
+| DeepSeek Flash 1214（直连 `free`） | 输入 **1,048,569** + 输出 **7** = **1,048,576** tokens | 输入 1,048,576 时返回 `413 model_gateway_request_too_large` | **1,048,576** |
+| Gemini Helium（直连 `gemini-neon`） | 输入 **1,048,566** + 输出 **2** 仍成功 | 输入 1,048,586 时上游拒绝（`400 model_gateway_rejected_request`） | **1,048,576** |
+| Muse Ember 1.1（`muse-ember`） | 未实测：直连目录不授予该模型，最终探测时桌面中继未提供可用端口 | — | 沿用目录声明值（通常 200,000） |
 
-所有 funded 模型生成配置时都复用这份限制。因此：
+探测方法：使用非流式 Anthropic Messages 请求，发送由重复单词组成的确定性填充文本，先校准每 1,000 个填充词对应的 `usage.input_tokens`，再从 100K 逐级提升到边界附近；每次记录 HTTP 状态、上游错误码、实际输入/输出 Token 数。DeepSeek 在 1,048,569 输入时只剩 7 个 Token 余量并恰好输出 7 个，继续加长立即被拒，因此总预算为 1,048,576（1 Mi）。Gemini 在同一 1 Mi 附近出现接受/拒绝分界，取相同的 1,048,576。
 
-- **200,000 上下文 / 32,768 输出** 是 FreeCode 客户端声明并用于其上下文管理的有效上限，DSH 也会按这个窗口规划上下文。
-- 它不是本插件测得的模型原生上限；上游模型真实最大上下文可能更大或更小，FreeCode 也未来可能调整该常量。
-- **“声明支持图片”** 同样来自 FreeCode 统一生成的 `capabilities.input: ["text", "image"]`，不代表每个模型、每种输入都经过本插件逐项验证。
+### 面板如何标注
 
-插件的做法是：仍然按 FreeCode 声明值注册模型，确保 DSH 与客户端行为一致；同时在界面上明确写出“声明”并加注说明，不把声明值伪装成实测值。
+- DeepSeek Flash 1214 与 Gemini Helium 的上下文显示为 **“实测上下文 1,048,576”**，DSH 会按这个窗口规划上下文与压缩时机。
+- Muse Ember 仍显示 **“声明上下文”**，因为本轮没有取得可验证的上游数据，不把其他模型的结果套用到它身上。
+- 最大输出仍保守使用 **32,768** 的声明/配置值；实测只确认了参数可被接受，没有生成 32K 或更长正文来证明实际最大生成长度。图片能力同样来自 FreeCode 目录的 `capabilities.input` 声明。
+- 这些数值是 FreeCode 网关在实测日期的有效限制，未来可能随上游模型或网关策略变化。
 
 ## Helium 需要代理时
 
@@ -280,7 +285,7 @@ var FUNDED_MODEL_LIMITS = Object.freeze({ context: 2e5, output: 32768 });
 - **直连用量是账号级汇总**：今日额度与 Token/消息总量来自 `/api/workspace/usage`，不是逐模型账单；直连目录没有的模型无法在直连模式单独使用或统计。
 - **跟随 FreeCode 的目录**：模型名称、可用性、额度与声明能力由 FreeCode 决定；不同账号看到的模型可能不同。
 - **中继额度预览不完整**：中继模式只展示客户端缓存中已有的 Gemini Helium 活动额度；账号级每日用量需要直连模式。
-- **能力值是声明值**：200K 上下文 / 32K 输出与图片输入来自 FreeCode 统一生成的目录，不是本插件的逐模型基准测试。
+- **上下文与能力边界**：DeepSeek Flash 1214、Gemini Helium 的 1,048,576 上下文为实测有效值；Muse Ember 上下文、所有模型的最大输出长度与图片输入仍是目录声明值，未经逐项生成基准测试。
 - **不提供可选思考档位**：上游可能在工具调用时返回 `redacted_thinking` 块，但本机中继没有提供稳定的思考档位契约，因此插件不向 DSH 声明可调推理等级。
 - **依赖上游格式与版本**：适配 FreeCode `0.1.0-rc.2037` 的 OAuth/DPoP/推理头、桌面 `opencode.json` 与渲染进程 Local Storage 格式。若 FreeCode 更新后改变格式或拒绝旧版本，状态面板会给出错误码，需要更新插件。
 - **内容与条款风险**：请求会发送给 FreeCode 及其上游，免费额度、服务条款和数据处理方式由 FreeCode 决定。不要向不信任的免费服务发送私有代码、公司仓库或密钥。
@@ -288,7 +293,7 @@ var FUNDED_MODEL_LIMITS = Object.freeze({ context: 2e5, output: 32768 });
 ## 开发
 
 ```powershell
-npm test          # 34 项单元与清单测试，纯 Node，不需要启动 DSH
+npm test          # 36 项单元与清单测试，纯 Node，不需要启动 DSH
 npm run check     # 全部语法检查 + 测试
 npm pack --dry-run
 ```
