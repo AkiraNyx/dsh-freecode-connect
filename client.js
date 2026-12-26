@@ -62,6 +62,10 @@ window.__ModuleLoader__.load({
       addAccount: '添加账号',
       accountsHeading: '账号',
       accountRoute: '路由',
+      useAccount: '使用此账号',
+      accountInUse: '使用中',
+      accountSelectFailed: '切换失败：',
+      accountSwitching: '切换中…',
       directSwitch: '切换直连',
       directRelogin: '重新登录',
       directStarting: '请求中…',
@@ -157,6 +161,10 @@ window.__ModuleLoader__.load({
       addAccount: 'Add account',
       accountsHeading: 'Accounts',
       accountRoute: 'Route',
+      useAccount: 'Use this account',
+      accountInUse: 'In use',
+      accountSelectFailed: 'Switch failed: ',
+      accountSwitching: 'Switching…',
       directSwitch: 'Switch to direct',
       directRelogin: 'Sign in again',
       directStarting: 'Requesting…',
@@ -569,12 +577,10 @@ window.__ModuleLoader__.load({
       }
 
       async function runTest(modelId, providerId) {
-        const available = Array.isArray(status?.accounts)
-          ? status.accounts.filter(account => account.active).flatMap(account => (account.models || []).map(model => ({
-              ...model,
-              provider: model.provider || account.providerId,
-              accountName: account.displayName,
-            })))
+        const active = Array.isArray(status?.accounts) ? status.accounts.filter(account => account.active) : [];
+        const chosen = active.find(account => account.selected) || active[0];
+        const available = chosen && Array.isArray(status?.models)
+          ? status.models.map(model => ({ ...model, provider: 'freecode', accountName: chosen.displayName }))
           : [];
         const relayModels = available.length === 0 ? (Array.isArray(status?.models) ? status.models.map(model => ({ ...model, provider: 'freecode' })) : []) : [];
         const models = available.length > 0 ? available : relayModels;
@@ -674,19 +680,34 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function selectAccount(accountId) {
+        if (authState.phase === 'selecting' || authState.phase === 'starting' || authState.phase === 'signing_out') return;
+        setAuthState({ phase: 'selecting', targetId: accountId });
+        try {
+          await api('/auth/select', { method: 'POST', body: { accountId }, timeout: 15_000 });
+          setAuthState({ phase: 'idle' });
+          setTestState(null);
+          setModelResults({});
+          await fetchStatus({ manual: false, force: true });
+        } catch (error) {
+          setAuthState({ phase: 'error', message: `${t('accountSelectFailed')}${typeof error?.code === 'string' ? error.code : 'request_failed'}` });
+        }
+      }
+
       const ready = status?.ready === true;
       const activeAccounts = accounts.filter(account => account.active === true);
       const expiredAccounts = accounts.filter(account => account.needsLogin === true && account.active !== true);
       const directMode = activeAccounts.length > 0;
       const directActive = directMode;
+      const selectedAccount = activeAccounts.find(account => account.selected === true) || activeAccounts[0] || null;
       const discovered = status?.relay?.discovered === true;
       const models = directMode
-        ? activeAccounts.flatMap(account => (account.models || []).map(model => ({
+        ? (Array.isArray(status?.models) ? status.models : []).map(model => ({
             ...model,
-            provider: model.provider || account.providerId,
-            accountId: account.accountId,
-            accountName: account.displayName,
-          })))
+            provider: model.provider || 'freecode',
+            accountId: selectedAccount?.accountId,
+            accountName: selectedAccount?.displayName,
+          }))
         : (Array.isArray(status?.models) ? status.models.map(model => ({ ...model, provider: 'freecode' })) : []);
       const quota = status?.quota?.ok === true ? status.quota : null;
       const relayPromotion = quota?.promotion && typeof quota.promotion === 'object' ? quota.promotion : null;
@@ -699,7 +720,7 @@ window.__ModuleLoader__.load({
       const promotionOk = Boolean(promotion) && promotion.available !== false && (promotionRemaining === null || promotionRemaining > 0);
       const promotionBar = promotionUsed === null ? 0 : Math.min(100, Math.max(0, promotionUsed * 100));
       const promotionReset = promotion?.resetsAt ? formatReset(promotion.resetsAt) : null;
-      const directRemainders = activeAccounts.map(account => {
+      const directRemainders = [selectedAccount].filter(Boolean).map(account => {
         const today = account.usage?.today && typeof account.usage.today === 'object' ? account.usage.today : {};
         if (Number.isFinite(today.remainingRatio)) return Math.max(0, Math.min(1, today.remainingRatio));
         if (Number.isFinite(today.usedRatio)) return Math.max(0, 1 - today.usedRatio);
@@ -819,6 +840,8 @@ window.__ModuleLoader__.load({
       function connectionCard() {
         const starting = authState.phase === 'starting';
         const signingOut = authState.phase === 'signing_out';
+        const selecting = authState.phase === 'selecting';
+        const accountBusy = starting || signingOut || selecting;
         const testingAny = testState?.phase === 'pending';
 
         let rightMeta = null;
@@ -856,48 +879,61 @@ window.__ModuleLoader__.load({
         } else if (accounts.length > 0) {
           const rows = accounts.filter(account => !account.pending).map(account => {
             const active = account.active === true;
+            const selected = active && account.selected === true;
             const expired = account.needsLogin === true || account.error === 'session_expired';
             const isStarting = starting && authState.targetId === account.accountId;
+            const isSelecting = selecting && authState.targetId === account.accountId;
             const confirming = confirmLogoutId === account.accountId;
             const email = typeof account.account?.email === 'string' ? account.account.email : '';
+            const logoutActions = confirming
+              ? [
+                  h('button', {
+                    key: 'confirm',
+                    type: 'button',
+                    className: 'fcc-button fcc-button-danger fcc-button-sm',
+                    disabled: signingOut || selecting,
+                    onClick: () => logoutDirect(account.accountId),
+                  }, signingOut && authState.targetId === account.accountId ? t('directLoggingOut') : t('directConfirmLogout')),
+                  h('button', {
+                    key: 'cancel',
+                    type: 'button',
+                    className: 'fcc-button fcc-button-ghost fcc-button-sm',
+                    disabled: signingOut,
+                    onClick: cancelLogoutConfirm,
+                  }, t('directCancel')),
+                ]
+              : h('button', {
+                  key: 'logout',
+                  type: 'button',
+                  className: 'fcc-button fcc-button-ghost fcc-button-sm',
+                  disabled: accountBusy,
+                  onClick: () => requestLogoutConfirm(account.accountId),
+                }, signingOut && authState.targetId === account.accountId ? t('directLoggingOut') : t('directLogout'));
             const actions = active
-              ? (confirming
-                  ? [
-                      h('button', {
-                        key: 'confirm',
-                        type: 'button',
-                        className: 'fcc-button fcc-button-danger fcc-button-sm',
-                        disabled: signingOut,
-                        onClick: () => logoutDirect(account.accountId),
-                      }, signingOut && authState.targetId === account.accountId ? t('directLoggingOut') : t('directConfirmLogout')),
-                      h('button', {
-                        key: 'cancel',
-                        type: 'button',
-                        className: 'fcc-button fcc-button-ghost fcc-button-sm',
-                        disabled: signingOut,
-                        onClick: cancelLogoutConfirm,
-                      }, t('directCancel')),
-                    ]
-                  : h('button', {
-                      type: 'button',
-                      className: 'fcc-button fcc-button-ghost fcc-button-sm',
-                      disabled: signingOut,
-                      onClick: () => requestLogoutConfirm(account.accountId),
-                    }, signingOut && authState.targetId === account.accountId ? t('directLoggingOut') : t('directLogout')))
+              ? [
+                  ...(selected ? [] : [h('button', {
+                    key: 'use',
+                    type: 'button',
+                    className: 'fcc-button fcc-button-primary fcc-button-sm',
+                    disabled: accountBusy,
+                    onClick: () => selectAccount(account.accountId),
+                  }, isSelecting ? t('accountSwitching') : t('useAccount'))]),
+                  ...(Array.isArray(logoutActions) ? logoutActions : [logoutActions]),
+                ]
               : h('button', {
                   type: 'button',
                   className: 'fcc-button fcc-button-primary fcc-button-sm',
-                  disabled: starting,
+                  disabled: accountBusy,
                   onClick: () => startLogin(account.accountId),
                 }, isStarting ? t('directStarting') : t('directRelogin'));
-            return h('div', { key: account.accountId, className: 'fcc-account-row', 'data-account-id': account.accountId, 'data-provider-id': account.providerId },
+            return h('div', { key: account.accountId, className: 'fcc-account-row', 'data-account-id': account.accountId, 'data-selected': selected ? 'true' : 'false' },
               h('div', { className: 'fcc-account-head' },
                 h('div', null,
                   h('div', { className: 'fcc-account-name' }, account.displayName || account.accountId),
                   email && h('div', { className: 'fcc-muted' }, email)),
                 h('div', { className: 'fcc-actions' },
-                  h('span', { className: 'fcc-code-badge', title: `${t('accountRoute')} ${account.providerId}` }, account.providerId),
-                  h('span', { className: `fcc-pill ${active ? 'is-ready' : 'is-warn'}` }, active ? t('connected') : t('directExpired')))),
+                  h('span', { className: `fcc-pill ${selected ? 'is-ready' : active ? '' : 'is-warn'}` },
+                    selected ? t('accountInUse') : active ? t('connected') : t('directExpired')))),
               h('div', { className: 'fcc-actions' },
                 actions,
                 expired && !active && h('span', { className: 'fcc-muted' }, t('directExpiredHint'))));
@@ -908,13 +944,13 @@ window.__ModuleLoader__.load({
               h('button', {
                 type: 'button',
                 className: 'fcc-button fcc-button-primary',
-                disabled: starting || !models.length,
+                disabled: accountBusy || !models.length,
                 onClick: () => runTest(models[0]?.id, models[0]?.provider),
               }, testingAny ? t('testing') : t('test')),
               h('button', {
                 type: 'button',
                 className: 'fcc-button',
-                disabled: starting,
+                disabled: accountBusy,
                 onClick: () => startLogin(),
               }, starting && !authState.targetId ? t('directStarting') : t('addAccount')),
               h('button', {
@@ -1080,9 +1116,11 @@ window.__ModuleLoader__.load({
                   Number.isFinite(totals.messages) && h('span', null, `${t('quotaMessages')} ${formatCount(totals.messages)}`))));
             }
             const observed = account.usageFetchedAt ? formatClock(account.usageFetchedAt) : null;
-            return h('div', { key: account.accountId, className: 'fcc-account-group', 'data-account-id': account.accountId, 'data-provider-id': account.providerId },
+            return h('div', { key: account.accountId, className: 'fcc-account-group', 'data-account-id': account.accountId, 'data-selected': account.selected === true ? 'true' : 'false' },
               h('div', { className: 'fcc-section-head' },
-                h('h3', null, account.displayName || account.accountId),
+                h('div', { className: 'fcc-actions' },
+                  h('h3', null, account.displayName || account.accountId),
+                  account.selected === true && h('span', { className: 'fcc-pill is-ready' }, t('accountInUse'))),
                 observed && h('span', { className: 'fcc-muted' }, observed)),
               cards.length > 0 ? cards : h('p', { className: 'fcc-muted' }, t('quotaUnavailable')));
           });

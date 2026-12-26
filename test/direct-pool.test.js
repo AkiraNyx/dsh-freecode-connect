@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDirectPool, PRIMARY_ACCOUNT_ID, PRIMARY_PROVIDER_ID } from '../lib/direct-pool.js';
+import { createDirectPool, PRIMARY_ACCOUNT_ID, PRIMARY_PROVIDER_ID, SELECTED_ACCOUNT_RECORD_ID } from '../lib/direct-pool.js';
 import { DIRECT_ACCOUNT_RECORD_PREFIX, DIRECT_RECORD_ID, TOOL_ALIAS_RECORD_ID } from '../lib/direct-auth.js';
 
 const AUTH = 'https://auth.freecode.sh';
@@ -20,9 +20,14 @@ function keyedCredentials() {
       return records.has(key) ? structuredClone(records.get(key)) : undefined;
     },
     async deleteRecord(key) { records.delete(key); },
-    async listRecords() { return [...records.keys()].map(key => ({ key, kind: 'grant' })); },
+    async listRecords() {
+      const invalid = [...records.keys()].find(key => key.split('/').length !== 2);
+      if (invalid) throw new TypeError(`credential key "${invalid}" must be "<scope>/<id>"`);
+      return [...records.keys()].map(key => ({ key, kind: 'grant' }));
+    },
     keys() { return [...records.keys()]; },
     peek(key) { return records.has(key) ? structuredClone(records.get(key)) : undefined; },
+    renameRaw(from, to) { records.set(to, records.get(from)); records.delete(from); },
   };
 }
 
@@ -117,6 +122,19 @@ test('direct pool keeps independent credentials, routes, catalogs and dual quota
   assert.equal(bob.promotion, undefined);
   assert.equal(bob.usage.today.usedRatio, 0.4);
   assert.equal(bob.usage.totals.tokens, 2000);
+  assert.equal(alice.selected, true);
+  assert.equal(bob.selected, false);
+  assert.equal(pool.selectedAccount().id, PRIMARY_ACCOUNT_ID);
+
+  // Selection is explicit and persistent; both accounts still keep their own
+  // credentials and quotas while the public provider remains singular.
+  await pool.selectAccount(second.accountId);
+  assert.equal(pool.selectedAccount().id, second.accountId);
+  assert.equal(typeof pool.fetchForProvider('freecode'), 'function');
+  assert.equal(credentials.peek(SELECTED_ACCOUNT_RECORD_ID).payload.accountId, second.accountId);
+  const selectedStatus = await pool.status();
+  assert.equal(selectedStatus.accounts.find(account => account.accountId === second.accountId).selected, true);
+  assert.equal(selectedStatus.accounts.find(account => account.accountId === PRIMARY_ACCOUNT_ID).selected, false);
 
   const aliceRecord = credentials.peek(DIRECT_RECORD_ID).payload;
   const bobRecord = credentials.peek(`${DIRECT_ACCOUNT_RECORD_PREFIX}${second.accountId}`).payload;
@@ -131,7 +149,9 @@ test('direct pool keeps independent credentials, routes, catalogs and dual quota
   const restored = await reloaded.status();
   assert.deepEqual(restored.accounts.map(account => account.providerId).sort(), ['freecode', `freecode-${second.accountId}`].sort());
   assert.equal(reloaded.activeAccounts().length, 2);
-  assert.equal(typeof reloaded.fetchForProvider(`freecode-${second.accountId}`), 'function');
+  assert.equal(reloaded.selectedAccount().id, second.accountId);
+  assert.equal(restored.accounts.find(account => account.accountId === second.accountId).selected, true);
+  assert.equal(typeof reloaded.fetchForProvider('freecode'), 'function');
 
   // Logging out one account removes only its record and leaves the other usable.
   await reloaded.logout(PRIMARY_ACCOUNT_ID);
@@ -140,11 +160,52 @@ test('direct pool keeps independent credentials, routes, catalogs and dual quota
   const afterPrimary = await reloaded.status();
   assert.deepEqual(afterPrimary.accounts.map(account => account.accountId), [second.accountId]);
   assert.equal(reloaded.activeAccounts().length, 1);
-  assert.equal(reloaded.fetchForProvider('freecode'), undefined);
+  assert.equal(afterPrimary.accounts[0].selected, true);
+  assert.equal(typeof reloaded.fetchForProvider('freecode'), 'function');
 
   await reloaded.logout(second.accountId);
   assert.equal(credentials.peek(`${DIRECT_ACCOUNT_RECORD_PREFIX}${second.accountId}`), undefined);
   assert.deepEqual((await reloaded.status()).accounts, []);
   assert.equal(reloaded.activeAccounts().length, 0);
+  assert.equal(reloaded.selectedAccount(), undefined);
+  assert.equal(reloaded.fetchForProvider('freecode'), undefined);
+  assert.equal(credentials.peek(SELECTED_ACCOUNT_RECORD_ID), undefined);
+  await assert.rejects(() => reloaded.selectAccount(second.accountId), error => error.code === 'account_not_active');
   assert.equal(credentials.peek(TOOL_ALIAS_RECORD_ID), undefined);
+});
+
+test('direct pool migrates legacy multi-segment account keys and restores the selected account after reload', async () => {
+  const credentials = keyedCredentials();
+  const fetchImpl = fakeMultiAccount();
+  const detectIdentityImpl = () => ({ version: 1, fingerprint: 'fp', quality: 'strong', components: {} });
+  const original = createDirectPool({ credentials, fetchImpl, detectIdentityImpl });
+  await original.ready();
+  const first = await original.startLogin();
+  await original.pollLogin(first.accountId);
+  const second = await original.startLogin();
+  await original.pollLogin(second.accountId);
+  const validKey = `${DIRECT_ACCOUNT_RECORD_PREFIX}${second.accountId}`;
+  const legacyKey = `dsh-freecode-connect/direct-account/${second.accountId}`;
+  assert.equal(validKey.split('/').length, 2);
+  credentials.renameRaw(validKey, legacyKey);
+  await assert.rejects(() => credentials.listRecords(), /must be "<scope>\/<id>"/);
+
+  // Version 3.0.0 left these records under an invalid second slash. The pool
+  // moves them to a valid address before enumerating and keeps the login.
+  const migrated = createDirectPool({ credentials, fetchImpl, detectIdentityImpl });
+  await migrated.ready();
+  assert.equal((await migrated.status()).accounts.length, 2);
+  assert.ok(credentials.peek(validKey));
+  assert.equal(credentials.peek(legacyKey), undefined);
+  assert.equal((await credentials.listRecords()).length, 2);
+
+  await migrated.selectAccount(second.accountId);
+  assert.equal(credentials.peek(SELECTED_ACCOUNT_RECORD_ID).payload.accountId, second.accountId);
+  assert.equal(SELECTED_ACCOUNT_RECORD_ID.split('/').length, 2);
+
+  const reloaded = createDirectPool({ credentials, fetchImpl, detectIdentityImpl });
+  await reloaded.ready();
+  assert.equal(reloaded.activeAccounts().length, 2);
+  assert.equal(reloaded.selectedAccount().id, second.accountId);
+  assert.equal((await reloaded.status()).accounts.find(account => account.accountId === second.accountId).selected, true);
 });

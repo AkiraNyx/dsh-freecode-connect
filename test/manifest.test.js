@@ -156,4 +156,7 @@ test('client removes unnecessary disclaimers and supports improved dialog intera
   assert.match(source, /accountId: pendingAccountId/);
   assert.match(source, /logoutDirect\(account\.accountId\)/);
   assert.match(source, /runTest\(models\[0\]\?\.id, models\[0\]\?\.provider\)/);
+  assert.match(source, /selectAccount\(account\.accountId\)/);
+  assert.match(source, /accountInUse: '使用中'/);
+  assert.match(source, /\/auth\/select/);
 });

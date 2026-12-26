@@ -1,6 +1,6 @@
 {
   "name": "dsh-freecode-connect",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Use FreeCode models natively in DeepSeek Harness through the desktop relay or optional browser direct mode.",
   "license": "MIT",
   "author": "Phoeky",

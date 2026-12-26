@@ -248,7 +248,9 @@ export function apply(ctx) {
   }
 
   function buildDirectProfiles(account) {
-    return buildProfiles(directSnapshot(account.controller), 'direct', account.providerId, directAccountDisplayName(account));
+    // DSH sees one provider and one copy of each model. The selected account
+    // only changes the credentials/catalog behind this same `freecode` route.
+    return buildProfiles(directSnapshot(account.controller), 'direct', PROVIDER_ID, directAccountDisplayName(account));
   }
 
   async function buildStatus({ force = false } = {}) {
@@ -264,9 +266,9 @@ export function apply(ctx) {
       const account = direct.accountById(state.accountId);
       const { catalog: _catalog, ...safe } = state;
       const models = state.active && account
-        ? buildModelDescriptors(directSnapshot(account.controller), state.providerId).map(model => ({
+        ? buildModelDescriptors(directSnapshot(account.controller), PROVIDER_ID).map(model => ({
             id: model.id,
-            provider: state.providerId,
+            provider: PROVIDER_ID,
             name: model.name,
             contextWindow: model.contextWindow,
             contextMeasured: measuredContextWindow(wireModelId(model.id)) !== undefined,
@@ -277,11 +279,12 @@ export function apply(ctx) {
       return {
         ...safe,
         models,
-        routeRegistered: runtime.profiles().has(state.providerId) && runtime.modeFor(state.providerId) === 'direct',
+        routeRegistered: state.selected === true && runtime.profiles().has(PROVIDER_ID) && runtime.modeFor(PROVIDER_ID) === 'direct',
       };
     });
     const activeDirect = accounts.filter(account => account.active);
-    const mode = activeDirect.length > 0 ? 'direct' : 'relay';
+    const selectedDirect = activeDirect.find(account => account.selected) ?? activeDirect[0];
+    const mode = selectedDirect ? 'direct' : 'relay';
     const relayRouteActive = runtime.modeFor(PROVIDER_ID) === 'relay';
     let probe = { reachable: false, authenticated: false, code: 'relay_unreachable' };
     let connected = false;
@@ -296,7 +299,7 @@ export function apply(ctx) {
       : registered && connected && !readCode;
     const error = registrationError
       ?? (mode === 'direct'
-        ? activeDirect.map(account => account.error ?? account.remoteError).find(Boolean)
+        ? selectedDirect.error ?? selectedDirect.remoteError
         : (readCode ?? probe.code ?? (connected ? undefined : 'relay_unreachable')));
     let quota;
     try {
@@ -312,6 +315,7 @@ export function apply(ctx) {
       registered,
       ready,
       accounts,
+      selectedAccountId: selectedDirect?.accountId,
       relayRouteActive,
       relay: relay
         ? {
@@ -329,8 +333,8 @@ export function apply(ctx) {
             authenticated: probe.authenticated,
             configPath,
           },
-      models: activeDirect[0]?.models ?? relay?.models ?? [],
-      direct: activeDirect[0] ?? accounts[0] ?? {},
+      models: selectedDirect?.models ?? relay?.models ?? [],
+      direct: selectedDirect ?? accounts[0] ?? {},
       quota,
       error,
       configError: readCode,
@@ -363,16 +367,13 @@ export function apply(ctx) {
       const snapshot = runtime.relaySnapshot();
       if (!runtime.registered()) return reply({ ok: false, code: 'not_ready' }, 503);
       let provider = typeof body.provider === 'string' && body.provider ? body.provider : undefined;
-      if (!provider && typeof body.accountId === 'string') {
-        provider = direct.accountById(body.accountId)?.providerId;
-      }
       if (!provider) {
         provider = runtime.modeFor(PROVIDER_ID) === 'direct'
           ? PROVIDER_ID
           : runtime.routes()[0] ?? PROVIDER_ID;
       }
-      const account = direct.accountForProvider(provider);
-      const activeDirect = runtime.modeFor(provider) === 'direct' && Boolean(account);
+      const account = runtime.modeFor(PROVIDER_ID) === 'direct' ? direct.selectedAccount() : undefined;
+      const activeDirect = provider === PROVIDER_ID && runtime.modeFor(provider) === 'direct' && Boolean(account);
       const availableModels = activeDirect
         ? account.controller.currentCatalog().models.map(entry => entry.publicId)
         : runtime.modeFor(provider) === 'relay'
@@ -585,6 +586,23 @@ export function apply(ctx) {
           return reply({ ok: true });
         } catch (error) {
           return reply({ ok: false, code: typeof error?.code === 'string' ? error.code : 'logout_failed' }, 500);
+        }
+      },
+    }));
+    child.effect(() => child.connection.fetch.register({
+      path: `${ROUTE_PREFIX}/auth/select`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      async fetch(request) {
+        try {
+          const raw = await request.text();
+          const body = raw.trim() ? JSON.parse(raw) : {};
+          if (typeof body?.accountId !== 'string' || !body.accountId) return reply({ ok: false, code: 'account_id_required' }, 400);
+          const result = await direct.selectAccount(body.accountId);
+          runtime.refresh();
+          return reply({ ok: true, ...result });
+        } catch (error) {
+          return reply({ ok: false, code: typeof error?.code === 'string' ? error.code : 'account_select_failed' }, 400);
         }
       },
     }));

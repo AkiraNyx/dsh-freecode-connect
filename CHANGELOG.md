@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.1.0
+
+- Keep DSH's public provider surface to one `freecode` route: each model is registered once regardless of how many accounts are logged in. The selected account supplies the catalog, credentials and request transport behind that route.
+- Add an in-panel **Use this account / 使用此账号** action with **In use / 使用中** indicators on account cards and quota groups. Selection persists in `dsh-freecode-connect/direct-selected-account` across plugin reloads and DSH restarts.
+- Model rows now reflect only the selected account's catalog and carry that account's name; connection tests run through the same selected-account route. Switching clears stale per-model test results.
+- Logging out the selected account falls back to another active account; the relay takes over `freecode` only when no direct account is usable.
+- Fix PiAiAdapter profile registration: flatten each builder's route-to-profile map so the adapter receives provider metadata and models instead of an empty nested Map.
+- Fix additional-account credential addresses to use DSH's single-slash `<scope>/<id>` format (`direct-account-<id>` and `direct-tool-aliases-<id>`). Version 3.0.0 wrote a second slash, which made `listRecords()` reject the store and hid all additional accounts after reload.
+- Automatically migrate legacy two-slash direct-account and tool-alias records to valid addresses without logging or changing their secrets. The live upgrade restored all saved accounts and kept them active.
+- Verified live against DSH: four browser accounts restored, one `freecode` provider, one DeepSeek model, selection switched to the second account and persisted. 41 tests pass, including the new legacy-key migration test.
+
 ## 3.0.0
 
 - Add multi-account browser direct mode: log in multiple FreeCode accounts through the device flow and keep each account active independently.
