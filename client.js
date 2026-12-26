@@ -17,6 +17,7 @@ window.__ModuleLoader__.load({
       brand: 'FreeCode',
       dialogTitle: 'FreeCode Connect',
       modeDirect: '浏览器直连',
+      modeHybrid: '混合模式',
       modeRelay: '桌面中继',
       modeOffline: '未连接',
       close: '关闭',
@@ -39,6 +40,7 @@ window.__ModuleLoader__.load({
       testing: '测试中…',
       statusHeading: '连接状态',
       directReadyTitle: '浏览器直连',
+      hybridReadyTitle: '混合模式',
       connectedTitle: '桌面中继',
       waitingTitle: '未连接',
       offlineTitle: '桌面中继离线',
@@ -98,6 +100,15 @@ window.__ModuleLoader__.load({
       contextShort: '上下文',
       outputShort: '输出',
       imageBadge: '图片',
+      routeDirect: '直连',
+      routeRelay: '桌面中继',
+      museClientOnlyHint: '仅 FreeCode 桌面客户端运行时才可使用 Muse（运行后自动启用混合模式）。',
+      museHybridHint: 'Muse 通过本机桌面中继提供，仅在 FreeCode 桌面客户端运行时可用。',
+      museRelayHint: '仅 FreeCode 桌面客户端运行时才可使用 Muse。',
+      launchDesktop: '启动客户端',
+      launchingDesktop: '启动中…',
+      launchFailed: '启动失败：',
+      launchTimeout: '已启动桌面客户端，但尚未检测到中继，请确认客户端已登录后刷新。',
       testNoText: '无文本返回',
       testOk: '连接正常',
       testFailed: '测试失败：',
@@ -116,6 +127,7 @@ window.__ModuleLoader__.load({
       brand: 'FreeCode',
       dialogTitle: 'FreeCode Connect',
       modeDirect: 'Direct',
+      modeHybrid: 'Hybrid',
       modeRelay: 'Relay',
       modeOffline: 'Offline',
       close: 'Close',
@@ -138,6 +150,7 @@ window.__ModuleLoader__.load({
       testing: 'Testing…',
       statusHeading: 'Connection',
       directReadyTitle: 'Browser direct',
+      hybridReadyTitle: 'Hybrid mode',
       connectedTitle: 'Desktop relay',
       waitingTitle: 'Not connected',
       offlineTitle: 'Desktop relay offline',
@@ -197,6 +210,15 @@ window.__ModuleLoader__.load({
       contextShort: 'ctx',
       outputShort: 'out',
       imageBadge: 'Image',
+      routeDirect: 'Direct',
+      routeRelay: 'Relay',
+      museClientOnlyHint: 'Muse is only available while the FreeCode desktop app is running (hybrid mode enables automatically).',
+      museHybridHint: 'Muse is routed via the desktop relay and is only available while the FreeCode desktop app is running.',
+      museRelayHint: 'Muse is only available while the FreeCode desktop app is running.',
+      launchDesktop: 'Launch desktop',
+      launchingDesktop: 'Launching…',
+      launchFailed: 'Launch failed: ',
+      launchTimeout: 'Desktop app launched, but the relay is not ready yet. Ensure you are signed in and refresh.',
       testNoText: 'Empty reply',
       testOk: 'OK',
       testFailed: 'Test failed: ',
@@ -285,6 +307,9 @@ window.__ModuleLoader__.load({
       .fcc-model-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .fcc-model-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 11px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
       .fcc-model-tag { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 500; color: var(--dsw-alias-label-secondary); background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent); border: 1px solid var(--dsw-alias-border-l1); }
+      .fcc-model-tag-relay { color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 26%, transparent); }
+      .fcc-models-note { padding: 0 2px; font-size: 11px; line-height: 1.4; }
+      .fcc-models-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 2px; }
       .fcc-model-side { display: inline-flex; align-items: center; gap: 6px; flex: none; }
       .fcc-model-result { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
       .fcc-model-result.is-ok { color: var(--dsw-alias-state-success-primary); }
@@ -441,6 +466,7 @@ window.__ModuleLoader__.load({
       const [testState, setTestState] = useState(null);
       const [modelResults, setModelResults] = useState({});
       const [authState, setAuthState] = useState({ phase: 'idle' });
+      const [launchState, setLaunchState] = useState({ phase: 'idle' });
       const [confirmLogoutId, setConfirmLogoutId] = useState(null);
       const [copied, setCopied] = useState(false);
       const dialog = useRef(null);
@@ -454,6 +480,12 @@ window.__ModuleLoader__.load({
           window.clearTimeout(timers.current[name]);
           delete timers.current[name];
         }
+      }
+
+      function stopLaunchWatch() {
+        clearUiTimer('launch');
+        requests.current.launch?.abort();
+        delete requests.current.launch;
       }
 
       async function fetchStatus({ manual = false, force = false } = {}) {
@@ -492,6 +524,7 @@ window.__ModuleLoader__.load({
           document.removeEventListener('visibilitychange', onVisibility);
           clearUiTimer('copy');
           clearUiTimer('logout');
+          stopLaunchWatch();
           requests.current.status?.abort();
           requests.current.test?.abort();
         };
@@ -503,6 +536,13 @@ window.__ModuleLoader__.load({
           setModelResults({});
         }
       }, [status?.ready]);
+
+      useEffect(() => {
+        if (launchState.phase === 'waiting' && status?.relay?.connected === true) {
+          stopLaunchWatch();
+          setLaunchState({ phase: 'idle' });
+        }
+      }, [launchState.phase, status?.relay?.connected]);
 
       const accounts = Array.isArray(status?.accounts) ? status.accounts : [];
       const pendingAccount = accounts.find(account => account.pending && typeof account.pending === 'object');
@@ -580,7 +620,11 @@ window.__ModuleLoader__.load({
         const active = Array.isArray(status?.accounts) ? status.accounts.filter(account => account.active) : [];
         const chosen = active.find(account => account.selected) || active[0];
         const available = chosen && Array.isArray(status?.models)
-          ? status.models.map(model => ({ ...model, provider: 'freecode', accountName: chosen.displayName }))
+          ? status.models.map(model => ({
+              ...model,
+              provider: 'freecode',
+              ...(model.transport === 'relay' ? {} : { accountName: chosen.displayName }),
+            }))
           : [];
         const relayModels = available.length === 0 ? (Array.isArray(status?.models) ? status.models.map(model => ({ ...model, provider: 'freecode' })) : []) : [];
         const models = available.length > 0 ? available : relayModels;
@@ -694,7 +738,51 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function launchDesktop() {
+        if (launchState.phase === 'launching' || launchState.phase === 'waiting') return;
+        stopLaunchWatch();
+        setLaunchState({ phase: 'launching' });
+        try {
+          await api('/desktop/launch', { method: 'POST', timeout: 15_000 });
+          setLaunchState({ phase: 'waiting' });
+          let attempts = 0;
+          const poll = async () => {
+            attempts += 1;
+            const controller = new AbortController();
+            requests.current.launch = controller;
+            try {
+              const data = await api('/status', { signal: controller.signal });
+              if (requests.current.launch !== controller) return;
+              delete requests.current.launch;
+              setStatus(data);
+              setLoadError(null);
+              if (data?.relay?.connected === true) {
+                setLaunchState({ phase: 'idle' });
+                return;
+              }
+            } catch (error) {
+              if (error?.name === 'AbortError' || requests.current.launch !== controller) return;
+              delete requests.current.launch;
+            }
+            if (attempts >= 10) {
+              setLaunchState({ phase: 'error', message: t('launchTimeout') });
+              return;
+            }
+            timers.current.launch = window.setTimeout(poll, 1_500);
+          };
+          timers.current.launch = window.setTimeout(poll, 1_500);
+        } catch (error) {
+          setLaunchState({
+            phase: 'error',
+            message: `${t('launchFailed')}${typeof error?.code === 'string' ? error.code : 'request_failed'}`,
+          });
+        }
+      }
+
       const ready = status?.ready === true;
+      const hybridMode = ready && status?.mode === 'hybrid';
+      const launchingDesktop = launchState.phase === 'launching' || launchState.phase === 'waiting';
+      const canLaunchDesktop = status?.desktop?.canLaunch === true;
       const activeAccounts = accounts.filter(account => account.active === true);
       const expiredAccounts = accounts.filter(account => account.needsLogin === true && account.active !== true);
       const directMode = activeAccounts.length > 0;
@@ -705,8 +793,10 @@ window.__ModuleLoader__.load({
         ? (Array.isArray(status?.models) ? status.models : []).map(model => ({
             ...model,
             provider: model.provider || 'freecode',
-            accountId: selectedAccount?.accountId,
-            accountName: selectedAccount?.displayName,
+            ...(model.transport === 'relay' ? {} : {
+              accountId: selectedAccount?.accountId,
+              accountName: selectedAccount?.displayName,
+            }),
           }))
         : (Array.isArray(status?.models) ? status.models.map(model => ({ ...model, provider: 'freecode' })) : []);
       const quota = status?.quota?.ok === true ? status.quota : null;
@@ -753,10 +843,16 @@ window.__ModuleLoader__.load({
         dotClass = 'is-warn';
         pillClass = 'is-warn';
         summary = t('directPending');
-        modeLabel = ready ? (directMode ? t('modeDirect') : t('modeRelay')) : t('directPending');
+        modeLabel = ready ? (hybridMode ? t('modeHybrid') : directMode ? t('modeDirect') : t('modeRelay')) : t('directPending');
         statusTitle = t('directPendingTitle');
       } else if (status) {
-        if (directMode) {
+        if (hybridMode) {
+          dotClass = 'is-ready';
+          pillClass = 'is-ready';
+          summary = t('connected');
+          modeLabel = t('modeHybrid');
+          statusTitle = t('hybridReadyTitle');
+        } else if (directMode) {
           dotClass = 'is-ready';
           pillClass = 'is-ready';
           summary = t('connected');
@@ -768,7 +864,7 @@ window.__ModuleLoader__.load({
           summary = t('connected');
           modeLabel = t('modeRelay');
           statusTitle = t('connectedTitle');
-        } else if (status.mode === 'direct') {
+        } else if (status.mode === 'direct' || status.mode === 'hybrid') {
           dotClass = 'is-error';
           pillClass = 'is-error';
           summary = t('notReady');
@@ -994,6 +1090,12 @@ window.__ModuleLoader__.load({
                 disabled: starting,
                 onClick: () => startLogin(),
               }, starting ? t('directStarting') : t('directLogin')),
+              (canLaunchDesktop || launchingDesktop) && h('button', {
+                type: 'button',
+                className: 'fcc-button',
+                disabled: launchingDesktop,
+                onClick: launchDesktop,
+              }, launchingDesktop ? t('launchingDesktop') : t('launchDesktop')),
               h('button', {
                 type: 'button',
                 className: 'fcc-button',
@@ -1010,6 +1112,13 @@ window.__ModuleLoader__.load({
             feedback.push(h('div', { key: `remote-err-${account.accountId}`, className: 'fcc-banner is-error', role: 'alert' },
               h('span', null, `${account.displayName} · ${t('technicalCode')} · ${account.remoteError}`)));
           }
+        }
+        if (launchState.phase === 'error' && launchState.message) {
+          feedback.push(h('div', { key: 'launch-err', className: 'fcc-banner is-error', role: 'alert' },
+            h('span', null, launchState.message),
+            h('button', {
+              type: 'button', className: 'fcc-banner-dismiss', 'aria-label': t('dismiss'), onClick: () => setLaunchState({ phase: 'idle' }),
+            }, '×')));
         }
         if (authState.phase === 'error' && authState.message) {
           feedback.push(h('div', { key: 'auth-err', className: 'fcc-banner is-error', role: 'alert' },
@@ -1173,6 +1282,8 @@ window.__ModuleLoader__.load({
               h('span', { title: formatCount(model.contextWindow) }, `${formatCompactTokens(model.contextWindow)} ${t('contextShort')}`),
               h('span', { title: formatCount(model.maxTokens) }, `${formatCompactTokens(model.maxTokens)} ${t('outputShort')}`),
               hasImage && h('span', { className: 'fcc-model-tag' }, t('imageBadge')),
+              hybridMode && model.transport === 'relay' && h('span', { className: 'fcc-model-tag fcc-model-tag-relay' }, t('routeRelay')),
+              hybridMode && model.transport === 'direct' && h('span', { className: 'fcc-model-tag' }, t('routeDirect')),
               modelQuota && h('span', { className: 'fcc-model-tag' }, modelQuota))),
           h('div', { className: 'fcc-model-side' },
             result && h('span', {
@@ -1190,6 +1301,15 @@ window.__ModuleLoader__.load({
       }
 
       const quotaBlock = quotaSection();
+      const hasMuse = models.some(model => model.id === 'muse-ember');
+      const museNote = hybridMode
+        ? t('museHybridHint')
+        : directMode && !hasMuse
+          ? t('museClientOnlyHint')
+          : ready && hasMuse
+            ? t('museRelayHint')
+            : null;
+      const showMuseLaunch = directMode && !hybridMode && !hasMuse && (canLaunchDesktop || launchingDesktop);
 
       return h(Fragment, null,
         h('style', null, css),
@@ -1215,9 +1335,11 @@ window.__ModuleLoader__.load({
           onClose() {
             clearUiTimer('copy');
             clearUiTimer('logout');
+            stopLaunchWatch();
             requests.current.test?.abort();
             setCopied(false);
             setConfirmLogoutId(null);
+            setLaunchState({ phase: 'idle' });
             setTestState(null);
             setModelResults({});
             setLoadError(null);
@@ -1255,7 +1377,17 @@ window.__ModuleLoader__.load({
               h('div', { className: 'fcc-section-title' },
                 h('h3', null, t('modelsHeading')),
                 h('span', { className: 'fcc-pill' }, String(models.length)))),
-            h('ul', { className: 'fcc-models' }, models.map(modelRow))))));
+            h('ul', { className: 'fcc-models' }, models.map(modelRow)),
+            showMuseLaunch
+              ? h('div', { className: 'fcc-models-footer' },
+                  museNote && h('p', { className: 'fcc-muted fcc-models-note' }, museNote),
+                  h('button', {
+                    type: 'button',
+                    className: 'fcc-button fcc-button-sm',
+                    disabled: launchingDesktop,
+                    onClick: launchDesktop,
+                  }, launchingDesktop ? t('launchingDesktop') : t('launchDesktop')))
+              : museNote && h('p', { className: 'fcc-muted fcc-models-note' }, museNote)))));
     }
 
     return {

@@ -44,7 +44,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check index.js && node --check client.js && node --check lib/freecode.js && node --check lib/relay-manager.js && node --check lib/provider-runtime.js && node --check lib/direct-auth.js && node --check lib/direct-pool.js && node --check lib/multi-provider-runtime.js && node --test test/*.test.js"
+    "check": "node --check index.js && node --check client.js && node --check lib/freecode.js && node --check lib/relay-manager.js && node --check lib/provider-runtime.js && node --check lib/direct-auth.js && node --check lib/direct-pool.js && node --check lib/multi-provider-runtime.js && node --check lib/desktop-launcher.js && node --test test/*.test.js"
   },
   "publishConfig": {
     "access": "public",

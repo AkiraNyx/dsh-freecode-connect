@@ -132,7 +132,7 @@ npm test
 - **网络出口**：直连由 DSH 宿主进程发起，继承 DSH 的代理环境；Helium 仍需可用的代理出口。
 
 > [!IMPORTANT]
-> 直连目录来自当前账号的 funded-models。实测账号通过浏览器直连只获得 **DeepSeek Flash 1214** 与 **Gemini Helium**；**Muse Ember 1.1** 仍出现在桌面中继目录，但直连目录未列出，直接请求上游返回 `403 unsupported_model_route`。这是上游按账号/客户端目录授予的可用性，不是插件隐藏了模型。目录可能随账号、地区与活动变化。
+> 直连目录来自当前账号的 funded-models。实测账号通过浏览器直连只获得 **DeepSeek Flash 1214** 与 **Gemini Helium**；**Muse Ember 1.1** 不在直连目录中，直接请求上游会返回 `403 unsupported_model_route`。当 FreeCode 桌面客户端同时运行且本机中继鉴权通过时，插件会自动切换为 **混合模式**：DeepSeek 与 Helium 走浏览器直连（保留账号额度与多账号切换），而桌面中继独有的 Muse 自动补入 `freecode` 模型列表并单独路由至本机中继。**Muse 仅在 FreeCode 桌面客户端运行时可用。** Windows 下检测到本机已安装客户端且中继未连接时，状态面板提供 **启动客户端** 按钮一键拉起。
 
 ### 模型与显示名
 
@@ -278,7 +278,8 @@ FreeCode 桌面运行时 `local/runtime.mjs` 写有统一常量 `FUNDED_MODEL_LI
 - **直连目标固定**：授权只发往 `https://auth.freecode.sh`，目录、用量与推理只发往 `https://api.freecode.sh`；不会根据浏览器输入或中继配置改变目标主机。推理请求由宿主 `fetch` 发出，浏览器不接触 access token 或 DPoP proof。
 - **直连状态最小化**：`/api/freecode/status` 返回每个账号的显示名/邮箱、是否为当前使用账号、归一化活动额度与共享每日额度、Token/消息总量、模型元数据与错误码；`/auth/start`、`/auth/poll`、`/auth/cancel`、`/auth/logout`、`/auth/select` 只接受目标账号 id 并返回设备码、授权链接、有效期、选择或登录状态，不返回 token 或私钥。
 - **中继探针不计费**：`GET /v1/models` 对有效中继密钥返回 `405`，对缺失/过期密钥返回 `401`；插件据此验证端口与鉴权，不发起推理。
-- **浏览器同源接口**：浏览器只访问同源的 `/api/freecode/*`，由 DSH 的 `connection.fetch` 路由负责准入。可用的管理路由为状态、测试、开始/轮询/取消浏览器登录、选择使用账号、退出直连。
+- **浏览器同源接口**：浏览器只访问同源的 `/api/freecode/*`，由 DSH 的 `connection.fetch` 路由负责准入。可用的管理路由为状态、测试、开始/轮询/取消浏览器登录、选择使用账号、退出直连、启动本机桌面客户端。
+- **桌面客户端启动限制**：`POST /api/freecode/desktop/launch` 忽略请求体和任何参数，只允许在 Windows 下探测并启动标准安装路径 `%LOCALAPPDATA%\Programs\freecode\freecode.exe`；启动前通过 `tasklist` 检查进程是否已在运行，不强杀已有进程。若宿主已配置 `HTTP(S)_PROXY`/`ALL_PROXY`，会为子进程附带 `NODE_USE_ENV_PROXY=1` 并清除 `ELECTRON_RUN_AS_NODE`。
 - **中继额度只读**：中继额度预览只读 FreeCode 渲染进程的 Local Storage 展示缓存；只有直连模式使用插件自己通过设备流取得的账号凭据。
 
 ## 已知限制
@@ -298,7 +299,7 @@ FreeCode 桌面运行时 `local/runtime.mjs` 写有统一常量 `FUNDED_MODEL_LI
 ## 开发
 
 ```powershell
-npm test          # 41 项单元与清单测试，纯 Node，不需要启动 DSH
+npm test          # 47 项单元与清单测试，纯 Node，不需要启动 DSH
 npm run check     # 全部语法检查 + 测试
 npm pack --dry-run
 ```
@@ -313,6 +314,8 @@ npm pack --dry-run
 - 直连认证：设备流登录与轮询、DPoP proof 校验、凭据秘密不进入状态接口、并发请求只刷新一次轮换 refresh token、退出清除凭据。
 - 直连工具签名：长 vertex ID 的 SSE 别名改写、`tool_use`/`tool_result` 双向恢复、映射跨重载持久化、旧会话截断工具回合的兼容清理。
 - 多账号：两个独立账号的设备流登录、不同 DPoP 密钥/token/目录/双额度、持久化选择与重载恢复、单账号退出不影响其他账号、旧版非法凭据键自动迁移，以及只注册一个 `freecode` 路由并切换其背后账号。
+- 混合路由：选中账号的直连目录优先、仅中继独有模型去重补入、按模型 `baseUrl` 分流、中继上线/重启/断开时自动更新同一 `freecode` 路由。
+- 桌面客户端启动器：固定安装路径、缺失/不支持平台/已在运行/启动失败分支，以及代理环境和 `ELECTRON_RUN_AS_NODE` 清理。
 - 直连目录与用量归一化：可读模型 ID/展示名、只保留安全额度字段。
 - 额度缓存解析：LevelDB 日志中的完整 JSON 提取、当前账号匹配、已用/剩余比例与重置时间。
 - 插件清单、双语元数据、原创 SVG 图标、客户端主题 token 与中英文案键集合。
@@ -326,7 +329,8 @@ npm pack --dry-run
 | `lib/provider-runtime.js` | 双模式提供方状态机：直连优先、中继回退、目录更新通知与注册恢复 |
 | `lib/direct-auth.js` | 浏览器设备流、DPoP 请求头、凭据轮换、账号目录/用量同步与直连 `fetch` |
 | `lib/direct-pool.js` | 多账号协调：独立凭据记录、登录/轮询/退出、当前使用账号选择与持久化、旧键迁移、每账号状态与额度 |
-| `lib/multi-provider-runtime.js` | 单 `freecode` 路由生命周期：只注册当前使用账号的模型目录与凭据，切换账号只替换同一路由配置，无直连账号时回退中继 |
+| `lib/multi-provider-runtime.js` | 单 `freecode` 路由生命周期：只注册当前使用账号的目录与凭据，切换账号只替换同一路由配置；本机中继可用时把其独有模型补入混合模式，无直连账号时回退中继 |
+| `lib/desktop-launcher.js` | 仅 Windows 的固定路径 FreeCode 桌面客户端探测与启动，不接收调用方路径或参数 |
 | `lib/vendor/freecode2api/` | 从 MIT 参考实现适配的 DPoP、设备流与机器指纹工具，附原许可证与 NOTICE |
 | `lib/relay-manager.js` | 中继快照、提供方注册与更新失败恢复的状态机 |
 | `lib/quota.js` | 只读解析 FreeCode 客户端 Local Storage 中的活动额度缓存 |

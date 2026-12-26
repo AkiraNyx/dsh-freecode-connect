@@ -38,6 +38,7 @@ test('runtime files are listed for packaging', () => {
   assert.ok(fs.statSync(path.join(root, 'lib/freecode.js')).isFile());
   assert.ok(fs.statSync(path.join(root, 'lib/relay-manager.js')).isFile());
   assert.ok(fs.statSync(path.join(root, 'lib/quota.js')).isFile());
+  assert.ok(fs.statSync(path.join(root, 'lib/desktop-launcher.js')).isFile());
   const launcher = read('tools/start-freecode-with-proxy.cmd');
   assert.match(launcher, /NODE_USE_ENV_PROXY=1/);
   assert.match(launcher, /tasklist/);
@@ -159,4 +160,9 @@ test('client removes unnecessary disclaimers and supports improved dialog intera
   assert.match(source, /selectAccount\(account\.accountId\)/);
   assert.match(source, /accountInUse: '使用中'/);
   assert.match(source, /\/auth\/select/);
+  assert.match(source, /modeHybrid: '混合模式'/);
+  assert.match(source, /routeRelay: '桌面中继'/);
+  assert.match(source, /museClientOnlyHint:/);
+  assert.match(source, /\/desktop\/launch/);
+  assert.match(source, /launchDesktop: '启动客户端'/);
 });

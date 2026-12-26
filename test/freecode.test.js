@@ -252,6 +252,18 @@ test('buildModelDescriptors targets Anthropic Messages at the API root', () => {
   assert.equal(NO_COST.input, 0);
 });
 
+test('buildModelDescriptors honors per-model baseUrl override for hybrid routing', () => {
+  const descriptors = buildModelDescriptors({
+    apiRoot: 'https://api.freecode.sh/api/workspace/inference',
+    models: [
+      { id: 'free', publicId: 'deepseek-flash-1214', name: 'DeepSeek Flash 1214', contextWindow: 1048576, maxTokens: 32768, input: ['text', 'image'] },
+      { id: 'muse-ember', publicId: 'muse-ember', name: 'Muse Ember 1.1', contextWindow: 200000, maxTokens: 32768, input: ['text', 'image'], baseUrl: 'http://127.0.0.1:29565' },
+    ],
+  });
+  assert.equal(descriptors[0].baseUrl, 'https://api.freecode.sh/api/workspace/inference');
+  assert.equal(descriptors[1].baseUrl, 'http://127.0.0.1:29565');
+});
+
 test('publicRelayView is client-safe and never contains the relay key', () => {
   const snapshot = parseFreecodeConfig(fixture());
   const view = publicRelayView(snapshot);

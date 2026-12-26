@@ -9,7 +9,10 @@
 - Fix PiAiAdapter profile registration: flatten each builder's route-to-profile map so the adapter receives provider metadata and models instead of an empty nested Map.
 - Fix additional-account credential addresses to use DSH's single-slash `<scope>/<id>` format (`direct-account-<id>` and `direct-tool-aliases-<id>`). Version 3.0.0 wrote a second slash, which made `listRecords()` reject the store and hid all additional accounts after reload.
 - Automatically migrate legacy two-slash direct-account and tool-alias records to valid addresses without logging or changing their secrets. The live upgrade restored all saved accounts and kept them active.
-- Verified live against DSH: four browser accounts restored, one `freecode` provider, one DeepSeek model, selection switched to the second account and persisted. 41 tests pass, including the new legacy-key migration test.
+- Add hybrid routing when both a selected browser account and an authenticated local desktop relay are available: the selected account's direct models (DeepSeek, Helium) keep using DPoP, while relay-only models such as Muse Ember are supplemented once into the same `freecode` provider and sent to the loopback relay. Per-model `baseUrl` overrides keep credentials separated, and the mode reacts to relay startup, restart, and disconnect.
+- Add a Windows **Start client / 启动客户端** action for hybrid/Muse use. The host-only launcher accepts no caller path or arguments, probes only `%LOCALAPPDATA%\Programs\freecode\freecode.exe`, avoids double-launching a running process, and prepares a safe child environment for proxy users.
+- Document hybrid routing, per-transport model ownership, and desktop-launch boundaries in the README. 47 tests pass, including hybrid profile lifecycle and desktop launcher coverage.
+- Verified live against DSH: saved browser accounts restored after migration, one `freecode` provider with one copy of each selected-account model, and in-panel account selection persisted across reload.
 
 ## 3.0.0
 
