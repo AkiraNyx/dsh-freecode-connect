@@ -1,7 +1,7 @@
 {
   "name": "dsh-freecode-connect",
-  "version": "1.3.0",
-  "description": "Use the free models from a signed-in FreeCode desktop client inside DeepSeek Harness.",
+  "version": "2.0.0",
+  "description": "Use FreeCode models natively in DeepSeek Harness through the desktop relay or optional browser direct mode.",
   "license": "MIT",
   "author": "Phoeky",
   "homepage": "https://github.com/Phoeky/dsh-freecode-connect#readme",
@@ -44,7 +44,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check index.js && node --check client.js && node --check lib/freecode.js && node --check lib/relay-manager.js && node --check lib/quota.js && node --test test/*.test.js"
+    "check": "node --check index.js && node --check client.js && node --check lib/freecode.js && node --check lib/relay-manager.js && node --check lib/provider-runtime.js && node --check lib/direct-auth.js && node --test test/*.test.js"
   },
   "publishConfig": {
     "access": "public",
@@ -56,7 +56,9 @@
     "dsh-plugin",
     "freecode",
     "llm",
-    "provider"
+    "provider",
+    "oauth",
+    "dpop"
   ],
   "dsh": {
     "bundle": {

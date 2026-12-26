@@ -19,9 +19,12 @@ import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai';
 import { resolveRetryPolicy } from '@deepseek-ai/dsh-llm';
 import { createProvider } from '@earendil-works/pi-ai';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
-import { createRelayManager } from './lib/relay-manager.js';
+import { createProviderRuntime } from './lib/provider-runtime.js';
+import { createDirectController, DIRECT_API_BASE } from './lib/direct-auth.js';
 import { readFreecodeQuota } from './lib/quota.js';
 import {
+  DEFAULT_CONTEXT_WINDOW,
+  DEFAULT_MAX_TOKENS,
   PROVIDER_ID,
   PROVIDER_NAME,
   buildModelDescriptors,
@@ -35,7 +38,7 @@ import {
 } from './lib/freecode.js';
 
 export const name = 'dsh-freecode-connect';
-export const inject = ['llm'];
+export const inject = ['llm', 'credentials'];
 
 const ROUTE_PREFIX = '/api/freecode';
 const RELAY_POLL_MS = 2_000;
@@ -43,6 +46,8 @@ const RELAY_PROBE_TIMEOUT_MS = 900;
 const SELF_TEST_TIMEOUT_MS = 75_000;
 const STREAM_IDLE_TIMEOUT_MS = 300_000;
 const SELF_TEST_MAX_TOKENS = 512;
+const DIRECT_MODEL_INPUT = Object.freeze(['text', 'image']);
+const DIRECT_AUTH_SENTINEL = 'freecode-direct-dpop';
 
 // DSH 0.3 / dsh-llm-pi-ai image budgets. The relay forwards image blocks to
 // FreeCode's Anthropic Messages upstream.
@@ -85,16 +90,23 @@ const INERT_AUTH = {
 // only at the API boundary so model directories, saved selections, diagnostics,
 // and error messages never expose the old alias as the registered model name.
 const anthropicApi = anthropicMessagesApi();
+let directController;
 function toWireModel(model) {
   const wireId = wireModelId(model.id);
   return wireId === model.id ? model : { ...model, id: wireId };
 }
+function requestOptions(model, options) {
+  if (model.baseUrl === DIRECT_API_BASE && directController) {
+    return { ...options, fetch: directController.authenticatedFetch };
+  }
+  return options;
+}
 const FREECODE_ANTHROPIC_API = {
   stream(model, context, options) {
-    return anthropicApi.stream(toWireModel(model), context, options);
+    return anthropicApi.stream(toWireModel(model), context, requestOptions(model, options));
   },
   streamSimple(model, context, options) {
-    return anthropicApi.streamSimple(toWireModel(model), context, options);
+    return anthropicApi.streamSimple(toWireModel(model), context, requestOptions(model, options));
   },
 };
 
@@ -134,19 +146,33 @@ export function apply(ctx) {
     error: message => ctx.logger?.error?.(`freecode-connect: ${message}`),
   };
 
-  let manager;
+  let runtime;
   let testPending = false;
+  const direct = createDirectController({
+    credentials: ctx.credentials,
+    log,
+    onChange: () => {
+      try {
+        runtime?.refresh();
+      } catch (error) {
+        log.warn(`direct mode refresh failed: ${errorText(error)}`);
+      }
+    },
+  });
+  directController = direct;
 
   const adapter = new FreeCodeAdapter({
     // Reading happens here, before the adapter builds an operation snapshot, so
     // the very first request after a FreeCode restart already sees its new port
     // and catalog even if the background poll has not fired yet.
     profiles: () => {
-      manager?.refresh();
-      return manager?.profiles() ?? new Map();
+      runtime?.refresh();
+      return runtime?.profiles() ?? new Map();
     },
     auth: INERT_AUTH,
-    resolveApiKey: async () => manager?.snapshot()?.apiKey || undefined,
+    resolveApiKey: async () => runtime?.activeMode() === 'direct'
+      ? DIRECT_AUTH_SENTINEL
+      : runtime?.relaySnapshot()?.apiKey || undefined,
     resolveAttachments: () => ctx.get?.('attachments'),
     resolveImageAccess: (attachments, ref) => {
       const hostPath = attachments?.imageHostPath?.(ref);
@@ -156,7 +182,7 @@ export function apply(ctx) {
     },
   });
 
-  function buildProfiles(snapshot) {
+  function buildProfiles(snapshot, mode) {
     const models = buildModelDescriptors(snapshot);
     const provider = createProvider({
       id: PROVIDER_ID,
@@ -164,12 +190,18 @@ export function apply(ctx) {
       baseUrl: snapshot.apiRoot,
       auth: {
         apiKey: {
-          name: 'FreeCode desktop relay',
+          name: mode === 'direct' ? 'FreeCode browser login (DPoP)' : 'FreeCode desktop relay',
           async resolve() {
-            // Must return an object even while the relay is unavailable; the
-            // adapter reports the real failure from the protocol layer.
+            // Must return an object even while a transport is unavailable;
+            // the adapter reports the real failure from the protocol layer.
+            if (mode === 'direct') {
+              return {
+                auth: runtime?.activeMode() === 'direct' ? { apiKey: DIRECT_AUTH_SENTINEL } : {},
+                source: 'freecode-direct-dpop',
+              };
+            }
             return {
-              auth: manager?.snapshot()?.apiKey ? { apiKey: manager.snapshot().apiKey } : {},
+              auth: runtime?.relaySnapshot()?.apiKey ? { apiKey: runtime.relaySnapshot().apiKey } : {},
               source: 'freecode-desktop-relay',
             };
           },
@@ -195,22 +227,59 @@ export function apply(ctx) {
     ]);
   }
 
+  function buildRelayProfiles(snapshot) {
+    return buildProfiles(snapshot, 'relay');
+  }
+
+  function directSnapshot() {
+    const catalog = direct.currentCatalog();
+    return {
+      apiRoot: DIRECT_API_BASE,
+      models: catalog.models.map(model => ({
+        ...model,
+        contextWindow: DEFAULT_CONTEXT_WINDOW,
+        maxTokens: DEFAULT_MAX_TOKENS,
+        input: [...DIRECT_MODEL_INPUT],
+      })),
+    };
+  }
+
+  function buildDirectProfiles() {
+    return buildProfiles(directSnapshot(), 'direct');
+  }
+
   async function buildStatus() {
-    manager.refresh();
-    const snapshot = manager.snapshot();
-    const probe = await probeRelay(snapshot, { timeoutMs: RELAY_PROBE_TIMEOUT_MS });
-    const relay = publicRelayView(snapshot);
-    const registered = manager.registered();
-    const registrationError = manager.registrationError();
-    const readCode = manager.readCode();
-    const connected = probe.reachable && probe.authenticated;
-    // A failed current config read makes any last-good snapshot stale. Keep it
-    // for in-flight request fallback, but never present it as healthy.
-    const ready = registered && connected && !readCode;
+    runtime.refresh();
+    const directStatus = await direct.status({ refresh: true });
+    const snapshot = runtime.relaySnapshot();
+    const registered = runtime.registered();
+    const registrationError = runtime.registrationError();
+    const readCode = runtime.relayReadCode();
+    const mode = directStatus.active ? 'direct' : 'relay';
+    let relay = publicRelayView(snapshot);
+    let probe = { reachable: false, authenticated: false, code: 'relay_unreachable' };
+    let connected = false;
+    if (mode === 'relay') {
+      probe = await probeRelay(snapshot, { timeoutMs: RELAY_PROBE_TIMEOUT_MS });
+      connected = probe.reachable && probe.authenticated;
+    }
+    let directModels = [];
+    if (mode === 'direct') {
+      directModels = buildModelDescriptors(directSnapshot()).map(model => ({
+        id: model.id,
+        name: model.name,
+        contextWindow: model.contextWindow,
+        maxTokens: model.maxTokens,
+        input: [...model.input],
+      }));
+    }
+    // A failed current config read makes a relay-only last-good snapshot
+    // stale. Direct mode has its own account session and does not depend on it.
+    const ready = mode === 'direct'
+      ? registered && !registrationError
+      : registered && connected && !readCode;
     const error = registrationError
-      ?? readCode
-      ?? probe.code
-      ?? (connected ? undefined : 'relay_unreachable');
+      ?? (mode === 'direct' ? (directStatus.error ?? directStatus.remoteError) : (readCode ?? probe.code ?? (connected ? undefined : 'relay_unreachable')));
     let quota;
     try {
       quota = readFreecodeQuota();
@@ -221,6 +290,7 @@ export function apply(ctx) {
       plugin: name,
       provider: PROVIDER_ID,
       displayName: PROVIDER_NAME,
+      mode,
       registered,
       ready,
       relay: relay
@@ -239,12 +309,16 @@ export function apply(ctx) {
             authenticated: probe.authenticated,
             configPath,
           },
-      models: relay?.models ?? [],
+      models: mode === 'direct' ? directModels : relay?.models ?? [],
+      direct: (() => {
+        const { catalog: _catalog, ...safe } = directStatus;
+        return safe;
+      })(),
       quota,
       error,
       configError: readCode,
       checkedAt: Date.now(),
-      lastReadAt: manager.lastReadAt(),
+      lastReadAt: runtime.lastReadAt(),
     };
   }
 
@@ -268,13 +342,18 @@ export function apply(ctx) {
       if (!body || typeof body !== 'object' || Array.isArray(body)) {
         return reply({ ok: false, code: 'invalid_request' }, 400);
       }
-      manager.refresh();
-      const snapshot = manager.snapshot();
-      if (!manager.registered() || !snapshot) return reply({ ok: false, code: 'not_ready' }, 503);
+      runtime.refresh();
+      const snapshot = runtime.relaySnapshot();
+      if (!runtime.registered()) return reply({ ok: false, code: 'not_ready' }, 503);
+      const activeDirect = runtime.activeMode() === 'direct';
+      const availableModels = activeDirect
+        ? direct.currentCatalog().models.map(entry => entry.publicId)
+        : (snapshot?.models ?? []).map(entry => entry.publicId);
+      if (availableModels.length === 0) return reply({ ok: false, code: 'not_ready' }, 503);
       const model = typeof body.model === 'string' && body.model
         ? canonicalPublicModelId(body.model)
-        : snapshot.models[0].publicId;
-      if (!snapshot.models.some(entry => entry.publicId === model)) {
+        : availableModels[0];
+      if (!availableModels.includes(model)) {
         return reply({ ok: false, code: 'model_not_found' }, 404);
       }
 
@@ -325,7 +404,7 @@ export function apply(ctx) {
       const latencyMs = Date.now() - started;
       if (finish?.kind === 'error' || finish?.kind === 'aborted') {
         const safeMessage = typeof finish.failure?.message === 'string'
-          ? redactRelayKey(finish.failure.message, snapshot.apiKey).slice(0, 500)
+          ? redactRelayKey(finish.failure.message, snapshot?.apiKey).slice(0, 500)
           : undefined;
         return reply({
           ok: false,
@@ -353,7 +432,7 @@ export function apply(ctx) {
       return reply({
         ok: false,
         code: aborted ? 'timeout' : 'test_failed',
-        message: redactRelayKey(errorText(error), manager.snapshot()?.apiKey).slice(0, 500),
+        message: redactRelayKey(errorText(error), runtime.relaySnapshot()?.apiKey).slice(0, 500),
         latencyMs: Date.now() - started,
       }, aborted ? 504 : 502);
     } finally {
@@ -362,27 +441,35 @@ export function apply(ctx) {
     }
   }
 
-  manager = createRelayManager({
-    read: () => readRelaySnapshot({ configPath }),
-    buildProfiles,
+  runtime = createProviderRuntime({
+    readRelay: () => readRelaySnapshot({ configPath }),
+    buildRelayProfiles,
+    buildDirectProfiles,
+    direct,
     register: () => ctx.llm.registerAdapter([PROVIDER_ID], adapter),
     providerId: PROVIDER_ID,
     log,
   });
 
-  // Initial discovery plus a lightweight poll for FreeCode restarts. The same
-  // refresh also runs lazily inside the adapter's profiles() callback.
-  manager.refresh();
+  // Initial discovery plus a lightweight poll for FreeCode restarts. Direct
+  // credentials are loaded independently, so this works without any relay.
+  runtime.refresh();
+  direct.ready().then(async () => {
+    runtime.refresh();
+    if (direct.active()) await direct.refreshRemote().catch(() => {});
+  }).catch((error) => log.warn(`direct mode initialization failed: ${errorText(error)}`));
   ctx.effect(() => {
     const timer = setInterval(() => {
       try {
-        manager.refresh();
+        runtime.refresh();
       } catch (error) {
         log.warn(`relay refresh failed: ${errorText(error)}`);
       }
     }, RELAY_POLL_MS);
     return () => {
-      manager.dispose();
+      runtime.dispose();
+      direct.dispose();
+      if (directController === direct) directController = undefined;
       clearInterval(timer);
     };
   });
@@ -405,6 +492,53 @@ export function apply(ctx) {
       methods: ['POST'],
       requestBody: 'buffered',
       fetch: runSelfTest,
+    }));
+    child.effect(() => child.connection.fetch.register({
+      path: `${ROUTE_PREFIX}/auth/start`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      async fetch() {
+        try {
+          return reply({ ok: true, ...(await direct.startLogin()) });
+        } catch (error) {
+          return reply({ ok: false, code: typeof error?.code === 'string' ? error.code : 'login_start_failed' }, 502);
+        }
+      },
+    }));
+    child.effect(() => child.connection.fetch.register({
+      path: `${ROUTE_PREFIX}/auth/poll`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      async fetch() {
+        try {
+          return reply({ ok: true, ...(await direct.pollLogin()) });
+        } catch (error) {
+          return reply({ ok: false, code: typeof error?.code === 'string' ? error.code : 'login_poll_failed' }, 502);
+        }
+      },
+    }));
+    child.effect(() => child.connection.fetch.register({
+      path: `${ROUTE_PREFIX}/auth/cancel`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      async fetch() {
+        direct.cancelLogin();
+        return reply({ ok: true });
+      },
+    }));
+    child.effect(() => child.connection.fetch.register({
+      path: `${ROUTE_PREFIX}/auth/logout`,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      async fetch() {
+        try {
+          await direct.logout();
+          runtime.refresh();
+          return reply({ ok: true });
+        } catch (error) {
+          return reply({ ok: false, code: typeof error?.code === 'string' ? error.code : 'logout_failed' }, 500);
+        }
+      },
     }));
   });
 

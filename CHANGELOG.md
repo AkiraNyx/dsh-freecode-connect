@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.0
+
+- Add optional client-free **browser direct mode** using FreeCode's OAuth device authorization flow for the public `freecode-cli` client and P-256 DPoP request proofs.
+- Store access token, rotating refresh token, DPoP private key, account label, and stable installation identity only in the DSH credential record `dsh-freecode-connect/direct`; expose only status metadata to the UI.
+- Serialize refresh-token rotation through the credentials service's exclusive read-modify-write path, retry inference once after a 401 refresh, and register the device on `device_verification_required`.
+- Add direct-mode funded catalog sync, native Anthropic Messages streaming and tool calls, and account usage preview (`today.usedRatio`, reset time, total tokens/messages).
+- Add browser login, device-code polling, cancel, logout, persistence across reloads, and automatic fallback to the last-good desktop relay.
+- Keep the desktop relay as the default zero-login mode; direct mode wins only while a browser credential is active.
+- Include MIT-licensed DPoP, device-flow, and machine-identity helpers adapted from FreeCode2API's magpie plugin with attribution.
+- Direct catalog availability follows the account: on the live test account the browser catalog offered DeepSeek and Helium, while Muse was omitted and rejected by upstream as `unsupported_model_route`; relay mode still listed Muse from the desktop catalog.
+
 ## 1.3.0
 
 - Register readable DSH model IDs: `deepseek-flash-1214`, `muse-ember`, and `gemini-helium`.

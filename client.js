@@ -16,6 +16,42 @@ window.__ModuleLoader__.load({
       brand: 'FreeCode',
       dialogTitle: 'FreeCode Connect',
       dialogSubtitle: '本机中继 · 免费模型',
+      directSubtitle: '浏览器直连 · 免客户端',
+      directHeading: '直连模式',
+      directSignedOutTitle: '免客户端直连',
+      directSignedOutHint: '使用浏览器登录 FreeCode，无需启动桌面客户端。登录凭据仅保存在 DSH 本机凭据库。',
+      directLogin: '浏览器登录',
+      directStarting: '正在生成设备码…',
+      directPendingTitle: '等待浏览器确认',
+      directPendingHint: '在浏览器打开 FreeCode 授权页，并确认下面的设备码。',
+      directOpen: '打开授权页',
+      directCode: '设备码',
+      directExpires: '有效期至 ',
+      directPolling: '等待确认中…',
+      directCancel: '取消登录',
+      directSignedInTitle: '浏览器直连已登录',
+      directSignedInHint: '推理与用量直接来自 FreeCode 账号，不依赖桌面客户端。',
+      directAccount: '账号',
+      directLogout: '退出直连',
+      directLoggingOut: '正在退出…',
+      directExpiredTitle: '直连登录已过期',
+      directExpiredHint: '刷新凭据失败，请重新用浏览器登录。',
+      directErrorTitle: '直连请求失败',
+      directErrorHint: '请检查代理网络后重试；如果凭据已失效，请重新登录。',
+      directLoginFailed: '浏览器登录失败：',
+      directLogoutFailed: '退出直连失败：',
+      directCodeExpired: '设备码已过期，请重新获取。',
+      directPrivacyNote: '访问令牌、刷新令牌和 DPoP 私钥只保存在 DSH 本机凭据库，不发送到浏览器界面或写入插件配置。',
+      directUsageSource: '来自 FreeCode 账号用量接口',
+      directUsageToday: '今日额度',
+      directUsageReset: '重置时间 ',
+      directUsageTokens: 'Token',
+      directUsageMessages: '消息',
+      directUsageUnavailable: '账号用量暂时无法读取，稍后会自动重试。',
+      directUsageNote: '今日额度与 Token/消息统计来自 FreeCode 账号接口，覆盖每日免费模型额度；Helium 活动额度可能另有规则。',
+      directReadyTitle: '浏览器直连已连接',
+      directReadyHint: 'DSH 正在通过浏览器登录的 FreeCode 账号直接访问模型，不需要 FreeCode 桌面客户端。',
+      directRegistrationTitle: '直连已登录，但模型提供方未能注册',
       close: '关闭',
       checking: '检测中',
       connected: '已连接',
@@ -89,6 +125,42 @@ window.__ModuleLoader__.load({
       brand: 'FreeCode',
       dialogTitle: 'FreeCode Connect',
       dialogSubtitle: 'Local relay · free models',
+      directSubtitle: 'Browser direct · no desktop app',
+      directHeading: 'Direct mode',
+      directSignedOutTitle: 'Client-free direct mode',
+      directSignedOutHint: 'Sign in to FreeCode with your browser. The desktop app is not required; credentials stay in the DSH credential store.',
+      directLogin: 'Sign in with browser',
+      directStarting: 'Requesting device code…',
+      directPendingTitle: 'Waiting for browser confirmation',
+      directPendingHint: 'Open the FreeCode authorization page in your browser and confirm the device code below.',
+      directOpen: 'Open authorization page',
+      directCode: 'Device code',
+      directExpires: 'Expires ',
+      directPolling: 'Waiting for confirmation…',
+      directCancel: 'Cancel sign-in',
+      directSignedInTitle: 'Browser direct mode is signed in',
+      directSignedInHint: 'Inference and usage come straight from your FreeCode account without the desktop app.',
+      directAccount: 'Account',
+      directLogout: 'Sign out of direct mode',
+      directLoggingOut: 'Signing out…',
+      directExpiredTitle: 'Direct sign-in expired',
+      directExpiredHint: 'The credential could not be refreshed. Sign in with your browser again.',
+      directErrorTitle: 'Direct request failed',
+      directErrorHint: 'Check the proxy connection and try again; sign in again if the credential has expired.',
+      directLoginFailed: 'Browser sign-in failed: ',
+      directLogoutFailed: 'Could not sign out of direct mode: ',
+      directCodeExpired: 'The device code expired. Request a new one.',
+      directPrivacyNote: 'Access tokens, rotating refresh tokens, and the DPoP private key stay in the DSH local credential store. They are never sent to this browser UI or written to plugin settings.',
+      directUsageSource: 'From the FreeCode account usage API',
+      directUsageToday: 'Today’s allowance',
+      directUsageReset: 'Resets ',
+      directUsageTokens: 'Tokens',
+      directUsageMessages: 'Messages',
+      directUsageUnavailable: 'Account usage is temporarily unavailable. The plugin retries automatically.',
+      directUsageNote: 'Today’s allowance and token/message totals come from the FreeCode account API and cover daily free-model usage; the Helium promotion may have separate rules.',
+      directReadyTitle: 'Browser direct mode connected',
+      directReadyHint: 'DSH is reaching models directly through the FreeCode account signed in from your browser. No desktop client is required.',
+      directRegistrationTitle: 'Direct mode is signed in, but the provider could not register',
       close: 'Close',
       checking: 'Checking',
       connected: 'Connected',
@@ -186,6 +258,9 @@ window.__ModuleLoader__.load({
       .fcc-button:disabled { opacity: .5; cursor: default; }
       .fcc-button-primary { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); font-weight: 600; }
       .fcc-button-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent); }
+      .fcc-link { text-decoration: none; display: inline-flex; align-items: center; }
+      .fcc-code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: .12em; user-select: all; overflow-wrap: anywhere; }
+      .fcc-account { overflow-wrap: anywhere; }
       .fcc-section { display: grid; gap: 8px; }
       .fcc-quota-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
       .fcc-quota-card { border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; padding: 12px; display: grid; gap: 8px; background: var(--dsw-alias-bg-layer-2); }
@@ -310,6 +385,7 @@ window.__ModuleLoader__.load({
       const [refreshing, setRefreshing] = useState(false);
       const [loadError, setLoadError] = useState(null);
       const [testState, setTestState] = useState(null);
+      const [authState, setAuthState] = useState({ phase: 'idle' });
       const dialog = useRef(null);
       const trigger = useRef(null);
       const requests = useRef({});
@@ -353,6 +429,50 @@ window.__ModuleLoader__.load({
         if (status && status.ready !== true) setTestState(null);
       }, [status?.ready]);
 
+      const pendingAuth = status?.direct?.pending;
+      const pendingCode = pendingAuth?.userCode;
+
+      useEffect(() => {
+        if (!pendingCode) return undefined;
+        let stopped = false;
+        let timer;
+        const schedule = (ms) => {
+          if (!stopped) timer = window.setTimeout(tick, ms);
+        };
+        async function tick() {
+          try {
+            const result = await api('/auth/poll', { method: 'POST', timeout: 25_000 });
+            if (stopped) return;
+            if (result.status === 'signed_in') {
+              setStatus(prev => prev ? { ...prev, direct: { ...prev.direct, pending: undefined } } : prev);
+              setAuthState({ phase: 'idle' });
+              fetchStatus(false);
+              return;
+            }
+            if (result.status === 'pending') {
+              schedule(Math.max(2, Number(result.interval) || 5) * 1000);
+              return;
+            }
+            setStatus(prev => prev ? { ...prev, direct: { ...prev.direct, pending: undefined } } : prev);
+            setAuthState({
+              phase: 'error',
+              message: result.status === 'expired'
+                ? t('directCodeExpired')
+                : `${t('directLoginFailed')}${typeof result.code === 'string' ? result.code : 'unknown'}`,
+            });
+            fetchStatus(false);
+          } catch {
+            // A transient poll failure must not discard the pending device code.
+            schedule(5_000);
+          }
+        }
+        schedule(Math.max(2, Number(pendingAuth?.interval) || 5) * 1000);
+        return () => {
+          stopped = true;
+          if (timer) window.clearTimeout(timer);
+        };
+      }, [pendingCode]);
+
       async function runTest() {
         if (!status?.ready || !status.models?.length) return;
         requests.current.test?.abort();
@@ -392,7 +512,53 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function startLogin() {
+        if (authState.phase === 'starting') return;
+        setAuthState({ phase: 'starting' });
+        try {
+          const result = await api('/auth/start', { method: 'POST', timeout: 30_000 });
+          if (result.status === 'signed_in') {
+            setAuthState({ phase: 'idle' });
+            await fetchStatus(false);
+            return;
+          }
+          setStatus(prev => prev ? { ...prev, direct: { ...prev.direct, pending: result } } : prev);
+          setAuthState({ phase: 'idle' });
+          fetchStatus(false);
+        } catch (error) {
+          setAuthState({ phase: 'error', message: `${t('directLoginFailed')}${typeof error?.code === 'string' ? error.code : 'request_failed'}` });
+        }
+      }
+
+      async function cancelLogin() {
+        try {
+          await api('/auth/cancel', { method: 'POST', timeout: 10_000 });
+        } catch {
+          // The local pending code also expires on its own.
+        }
+        setStatus(prev => prev ? { ...prev, direct: { ...prev.direct, pending: undefined } } : prev);
+        setAuthState({ phase: 'idle' });
+        fetchStatus(false);
+      }
+
+      async function logoutDirect() {
+        if (authState.phase === 'signing_out') return;
+        setAuthState({ phase: 'signing_out' });
+        try {
+          await api('/auth/logout', { method: 'POST', timeout: 15_000 });
+          setAuthState({ phase: 'idle' });
+          await fetchStatus(false);
+        } catch (error) {
+          setAuthState({ phase: 'error', message: `${t('directLogoutFailed')}${typeof error?.code === 'string' ? error.code : 'request_failed'}` });
+        }
+      }
+
       const ready = status?.ready === true;
+      const directMode = ready && status?.mode === 'direct';
+      const direct = status?.direct && typeof status.direct === 'object' ? status.direct : {};
+      const directSignedIn = direct.signedIn === true;
+      const directActive = direct.active === true;
+      const directUsage = directMode && direct.usage && typeof direct.usage === 'object' ? direct.usage : null;
       const discovered = status?.relay?.discovered === true;
       const models = Array.isArray(status?.models) ? status.models : [];
       const quota = status?.quota?.ok === true ? status.quota : null;
@@ -422,11 +588,22 @@ window.__ModuleLoader__.load({
       let statusHint = t('checking');
       let statusDetail = null;
       if (status) {
-        if (ready) {
+        if (ready && status.mode === 'direct') {
+          dotClass = 'is-ready';
+          summary = t('connected');
+          statusTitle = t('directReadyTitle');
+          statusHint = t('directReadyHint');
+        } else if (ready) {
           dotClass = 'is-ready';
           summary = t('connected');
           statusTitle = t('connectedTitle');
           statusHint = t('connectedHint');
+        } else if (status.mode === 'direct') {
+          dotClass = 'is-error';
+          summary = t('notReady');
+          statusTitle = t('directRegistrationTitle');
+          statusHint = t('registrationHint');
+          statusDetail = typeof status.error === 'string' ? status.error : null;
         } else if (status.configError) {
           dotClass = 'is-error';
           summary = t('configError');
@@ -478,7 +655,7 @@ window.__ModuleLoader__.load({
 
       function modelRow(model) {
         const image = Array.isArray(model.input) && model.input.includes('image') ? t('imageSupport') : t('textOnly');
-        const modelQuota = promotion && promotion.model === model.id && promotionRemaining !== null
+        const modelQuota = status?.mode !== 'direct' && promotion && promotion.model === model.id && promotionRemaining !== null
           ? `${t('quotaRemaining')} ${formatPercent(promotionRemaining)}`
           : null;
         return h('li', { key: model.id, className: 'fcc-model', 'data-model-id': model.id },
@@ -489,6 +666,137 @@ window.__ModuleLoader__.load({
             h('span', null, `${t('contextLabel')} ${formatCount(model.contextWindow)}`),
             h('span', null, `${t('outputLabel')} ${formatCount(model.maxTokens)}`),
             h('span', null, image)));
+      }
+
+      function directPanel() {
+        const starting = authState.phase === 'starting';
+        const signingOut = authState.phase === 'signing_out';
+        const accountParts = [direct.account?.name, direct.account?.email].filter(part => typeof part === 'string' && part.trim());
+        let content;
+        if (directActive && directSignedIn) {
+          content = [
+            h('strong', { key: 'title' }, t('directSignedInTitle')),
+            h('p', { key: 'hint', className: 'fcc-muted' }, t('directSignedInHint')),
+            accountParts.length > 0 && h('p', { key: 'account', className: 'fcc-muted fcc-account' }, `${t('directAccount')} · ${accountParts.join(' · ')}`),
+            h('div', { key: 'actions', className: 'fcc-actions' },
+              h('button', {
+                type: 'button', className: 'fcc-button', disabled: signingOut, onClick: logoutDirect,
+              }, signingOut ? t('directLoggingOut') : t('directLogout'))),
+          ];
+        } else if (pendingCode) {
+          const openUri = pendingAuth.verificationUriComplete || pendingAuth.verificationUri;
+          const expiry = formatClock(pendingAuth.expiresAt);
+          content = [
+            h('strong', { key: 'title' }, t('directPendingTitle')),
+            h('p', { key: 'hint', className: 'fcc-muted' }, t('directPendingHint')),
+            openUri && h('div', { key: 'open', className: 'fcc-actions' },
+              h('a', {
+                className: 'fcc-button fcc-button-primary fcc-link',
+                href: openUri,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+              }, t('directOpen'))),
+            h('div', { key: 'code' },
+              h('div', { className: 'fcc-muted' }, t('directCode')),
+              h('div', { className: 'fcc-code', 'aria-label': `${t('directCode')} ${pendingCode}` }, pendingCode)),
+            h('p', { key: 'polling', className: 'fcc-muted' }, `${t('directPolling')}${expiry ? ` · ${t('directExpires')}${expiry}` : ''}`),
+            h('div', { key: 'actions', className: 'fcc-actions' },
+              h('button', { type: 'button', className: 'fcc-button', onClick: cancelLogin }, t('directCancel'))),
+          ];
+        } else if (direct.needsLogin) {
+          content = [
+            h('strong', { key: 'title' }, t('directExpiredTitle')),
+            h('p', { key: 'hint', className: 'fcc-muted' }, t('directExpiredHint')),
+            h('div', { key: 'actions', className: 'fcc-actions' },
+              h('button', {
+                type: 'button', className: 'fcc-button fcc-button-primary', disabled: starting, onClick: startLogin,
+              }, starting ? t('directStarting') : t('directLogin'))),
+          ];
+        } else {
+          content = [
+            h('strong', { key: 'title' }, t('directSignedOutTitle')),
+            h('p', { key: 'hint', className: 'fcc-muted' }, t('directSignedOutHint')),
+            h('div', { key: 'actions', className: 'fcc-actions' },
+              h('button', {
+                type: 'button', className: 'fcc-button fcc-button-primary', disabled: starting, onClick: startLogin,
+              }, starting ? t('directStarting') : t('directLogin'))),
+          ];
+        }
+        return h('section', { className: 'fcc-card', 'aria-label': t('directHeading') },
+          h('div', { className: 'fcc-statusline' },
+            h('span', { className: `fcc-dot ${directActive && directSignedIn ? 'is-ready' : direct.needsLogin ? 'is-warn' : ''}` }),
+            h('strong', null, t('directHeading'))),
+          ...content,
+          direct.remoteError && directActive && h('p', { className: 'fcc-muted' }, `${t('technicalCode')} · ${direct.remoteError}`),
+          authState.phase === 'error' && authState.message && h('p', { className: 'fcc-message is-error', role: 'alert' }, authState.message),
+          h('p', { className: 'fcc-muted' }, t('directPrivacyNote')));
+      }
+
+      function quotaSection() {
+        if (directMode) {
+          const today = directUsage?.today && typeof directUsage.today === 'object' ? directUsage.today : {};
+          const totals = directUsage?.totals && typeof directUsage.totals === 'object' ? directUsage.totals : {};
+          const used = Number.isFinite(today.usedRatio) ? Math.max(0, today.usedRatio) : null;
+          const remaining = Number.isFinite(today.remainingRatio)
+            ? Math.max(0, Math.min(1, today.remainingRatio))
+            : used === null ? null : Math.max(0, 1 - used);
+          const available = remaining === null || remaining > 0;
+          const bar = used === null ? 0 : Math.min(100, Math.max(0, used * 100));
+          const reset = today.resetsAt ? formatReset(today.resetsAt) : null;
+          const observed = direct.usageFetchedAt ? formatClock(direct.usageFetchedAt) : null;
+          return h('section', { className: 'fcc-section', 'aria-label': t('quotaHeading') },
+            h('div', { className: 'fcc-quota-head' },
+              h('h3', null, t('quotaHeading')),
+              observed && h('span', { className: 'fcc-muted' }, `${t('directUsageSource')} · ${t('quotaUpdated')}${observed}`)),
+            directUsage
+              ? h('div', { className: 'fcc-quota-card' },
+                  h('div', { className: 'fcc-quota-top' },
+                    h('strong', null, t('directUsageToday')),
+                    h('span', { className: `fcc-quota-remaining ${available ? '' : 'is-off'}` },
+                      `${t('quotaRemaining')} ${formatPercent(remaining)}`)),
+                  h('div', {
+                    className: 'fcc-quota-track',
+                    role: 'progressbar',
+                    'aria-label': `${t('directUsageToday')} ${t('quotaUsed')}`,
+                    'aria-valuemin': 0,
+                    'aria-valuemax': 100,
+                    ...(used === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, used) * 100) }),
+                  }, h('div', { className: `fcc-quota-fill ${available ? '' : 'is-off'}`, style: { width: `${bar}%` } })),
+                  h('div', { className: 'fcc-quota-meta' },
+                    h('span', null, `${t('quotaUsed')} ${formatPercent(used)}`),
+                    h('span', null, available ? t('quotaAvailable') : t('quotaExhausted')),
+                    reset && h('span', null, `${t('directUsageReset')}${reset}`)),
+                  (Number.isFinite(totals.tokens) || Number.isFinite(totals.messages)) && h('div', { className: 'fcc-quota-meta' },
+                    Number.isFinite(totals.tokens) && h('span', null, `${t('directUsageTokens')} ${formatCount(totals.tokens)}`),
+                    Number.isFinite(totals.messages) && h('span', null, `${t('directUsageMessages')} ${formatCount(totals.messages)}`)),
+                  h('p', { className: 'fcc-muted' }, t('directUsageNote')))
+              : h('p', { className: 'fcc-muted' }, t('directUsageUnavailable')));
+        }
+        return h('section', { className: 'fcc-section', 'aria-label': t('quotaHeading') },
+          h('div', { className: 'fcc-quota-head' },
+            h('h3', null, t('quotaHeading')),
+            quota && quotaObserved && h('span', { className: 'fcc-muted' }, `${t('quotaSource')} · ${t('quotaUpdated')}${quotaObserved}`)),
+          promotion
+            ? h('div', { className: 'fcc-quota-card' },
+                h('div', { className: 'fcc-quota-top' },
+                  h('strong', null, `${promotion.label || promotion.model} · ${t('quotaPromotionSuffix')}`),
+                  h('span', { className: `fcc-quota-remaining ${promotionOk ? '' : 'is-off'}` },
+                    `${t('quotaRemaining')} ${formatPercent(promotionRemaining)}`)),
+                h('div', {
+                  className: 'fcc-quota-track',
+                  role: 'progressbar',
+                  'aria-label': `${promotion.label || promotion.model} ${t('quotaUsed')}`,
+                  'aria-valuemin': 0,
+                  'aria-valuemax': 100,
+                  ...(promotionUsed === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, promotionUsed) * 100) }),
+                }, h('div', { className: `fcc-quota-fill ${promotionOk ? '' : 'is-off'}`, style: { width: `${promotionBar}%` } })),
+                h('div', { className: 'fcc-quota-meta' },
+                  h('span', null, `${t('quotaUsed')} ${formatPercent(promotionUsed)}`),
+                  h('span', null, promotionOk ? t('quotaAvailable') : (promotionRemaining === 0 ? t('quotaExhausted') : t('quotaNotAvailable'))),
+                  promotionReset && h('span', null, `${t('quotaReset')}${promotionReset}`)),
+                h('p', { className: 'fcc-muted' }, t('quotaOtherModels')),
+                h('p', { className: 'fcc-muted' }, t('quotaPreviewNote')))
+            : h('p', { className: 'fcc-muted' }, t('quotaUnavailable')));
       }
 
       return h(Fragment, null,
@@ -523,7 +831,7 @@ window.__ModuleLoader__.load({
             h(Mark, { size: 30 }),
             h('div', null,
               h('h2', { id: titleId }, t('dialogTitle')),
-              h('small', null, t('dialogSubtitle')))),
+              h('small', null, t(status?.mode === 'direct' ? 'directSubtitle' : 'dialogSubtitle')))),
           h('button', { type: 'button', className: 'fcc-button', onClick: close }, t('close'))),
         h('div', { className: 'fcc-body' },
           h('section', { className: 'fcc-card', 'aria-label': t('statusHeading') },
@@ -532,7 +840,7 @@ window.__ModuleLoader__.load({
               h('span', null, statusTitle)),
             h('p', { className: 'fcc-muted' }, statusHint),
             statusDetail && h('p', { className: 'fcc-muted' }, `${t('technicalCode')} · ${statusDetail}`),
-            ready && status?.relay?.origin && h('p', { className: 'fcc-muted' }, `${t('relayLabel')} · ${status.relay.origin}`),
+            ready && status?.mode !== 'direct' && status?.relay?.origin && h('p', { className: 'fcc-muted' }, `${t('relayLabel')} · ${status.relay.origin}`),
             h('div', { className: 'fcc-actions' },
               h('button', {
                 type: 'button', className: 'fcc-button', disabled: refreshing, onClick: () => fetchStatus(true),
@@ -550,31 +858,8 @@ window.__ModuleLoader__.load({
             }, testState.text),
             loadError && status && h('p', { className: 'fcc-message is-error', role: 'alert' }, `${t('statusFailed')}${loadError}`),
             loading && !status && h('p', { className: 'fcc-muted' }, t('checking'))),
-          h('section', { className: 'fcc-section', 'aria-label': t('quotaHeading') },
-            h('div', { className: 'fcc-quota-head' },
-              h('h3', null, t('quotaHeading')),
-              quota && quotaObserved && h('span', { className: 'fcc-muted' }, `${t('quotaSource')} · ${t('quotaUpdated')}${quotaObserved}`)),
-            promotion
-              ? h('div', { className: 'fcc-quota-card' },
-                  h('div', { className: 'fcc-quota-top' },
-                    h('strong', null, `${promotion.label || promotion.model} · ${t('quotaPromotionSuffix')}`),
-                    h('span', { className: `fcc-quota-remaining ${promotionOk ? '' : 'is-off'}` },
-                      `${t('quotaRemaining')} ${formatPercent(promotionRemaining)}`)),
-                  h('div', {
-                    className: 'fcc-quota-track',
-                    role: 'progressbar',
-                    'aria-label': `${promotion.label || promotion.model} ${t('quotaUsed')}`,
-                    'aria-valuemin': 0,
-                    'aria-valuemax': 100,
-                    ...(promotionUsed === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, promotionUsed) * 100) }),
-                  }, h('div', { className: `fcc-quota-fill ${promotionOk ? '' : 'is-off'}`, style: { width: `${promotionBar}%` } })),
-                  h('div', { className: 'fcc-quota-meta' },
-                    h('span', null, `${t('quotaUsed')} ${formatPercent(promotionUsed)}`),
-                    h('span', null, promotionOk ? t('quotaAvailable') : (promotionRemaining === 0 ? t('quotaExhausted') : t('quotaNotAvailable'))),
-                    promotionReset && h('span', null, `${t('quotaReset')}${promotionReset}`)),
-                  h('p', { className: 'fcc-muted' }, t('quotaOtherModels')),
-                  h('p', { className: 'fcc-muted' }, t('quotaPreviewNote')))
-              : h('p', { className: 'fcc-muted' }, t('quotaUnavailable'))),
+          directPanel(),
+          quotaSection(),
           h('section', { className: 'fcc-section', 'aria-label': t('modelsHeading') },
             h('h3', null, `${t('modelsHeading')}${models.length ? ` (${models.length})` : ''}`),
             models.length
@@ -582,7 +867,7 @@ window.__ModuleLoader__.load({
               : h('p', { className: 'fcc-muted' }, t('modelsEmpty'))),
           h('p', { className: 'fcc-muted' }, t('capabilityNote')),
           h('p', { className: 'fcc-muted' }, t('usageHint')),
-          h('p', { className: 'fcc-muted' }, t('privacyNote')))));
+          h('p', { className: 'fcc-muted' }, t(status?.mode === 'direct' ? 'directPrivacyNote' : 'privacyNote')))));
     }
 
     return {
