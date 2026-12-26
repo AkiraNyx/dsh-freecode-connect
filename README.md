@@ -21,7 +21,7 @@
 `dsh-freecode-connect` 是一个 DeepSeek Harness（DSH）插件，把 FreeCode 当前账号可用的模型注册成 DSH 的原生 `freecode` 提供方，支持两种传输：
 
 1. **本机中继模式（默认）**：复用本机已登录的 FreeCode 桌面客户端自带中继，零配置、零额外登录。
-2. **浏览器直连模式（可选）**：用浏览器确认 FreeCode 设备码，插件以 DPoP 直连 FreeCode 的 Anthropic Messages 上游，不需要运行桌面客户端，并能读取账号级今日额度。
+2. **浏览器直连模式（可选）**：用浏览器确认 FreeCode 设备码，插件以 DPoP 直连 FreeCode 的 Anthropic Messages 上游，不需要运行桌面客户端，并能读取账号级今日额度。支持登录多个 FreeCode 账号，每个账号拥有独立路由、独立凭据与独立双额度展示。
 
 ```text
 DSH 对话 / 工具调用
@@ -48,6 +48,7 @@ PiAiAdapter（Anthropic Messages，流式 / 工具调用）
 - **原生 DSH 提供方**：通过 DSH 自带的 `PiAiAdapter` 注册 `freecode` 路由，可在模型选择器、模型设置和子代理中使用。
 - **零配置发现**：自动读取 FreeCode 生成的本机配置，发现回环中继地址、临时密钥与模型目录。
 - **浏览器直连（免客户端）**：在状态面板点 **浏览器登录**，用浏览器确认 FreeCode 设备码即可启用；登录凭据持久化在 DSH 凭据库，重启或插件重载后自动恢复。
+- **多账号与独立路由**：已有账号继续使用 `freecode`，点击 **添加账号** 可继续登录其他 FreeCode 账号，每个新账号获得稳定的独立路由 `freecode-<8位id>`。每个账号的 DPoP 密钥、refresh token、模型目录、工具签名别名与额度缓存完全隔离。
 - **流式与工具调用**：Anthropic Messages 协议，支持 DSH 的流式输出、工具定义与工具调用回合。
 - **自动跟随与回退**：中继模式每 2 秒检查配置，下一次请求前也会惰性刷新；FreeCode 重启后端口、密钥或目录变化会自动生效。直连登录期间优先直连，退出直连后自动回退到最后可用的中继。
 - **状态与连接测试**：输入框旁的 `FreeCode · 已连接` 标记可打开面板，查看当前模式、账号、模型和额度，并运行一次真实模型调用测试。
@@ -113,8 +114,11 @@ npm test
 
 1. 点击输入框右侧的 `FreeCode · 已连接` 打开状态面板，在 **直连模式** 区域点击 **浏览器登录**。
 2. 面板会显示设备码与 **打开授权页** 链接；在浏览器打开 FreeCode 授权页并确认设备码。插件在后台轮询，确认后自动切换为直连，无需再次点击。
-3. 登录成功后，面板显示 **浏览器直连已登录**、账号名，以及 **Gemini Helium 活动额度** 和 **共享每日额度** 两条进度条，并附带重置时间、Token 与消息统计。
-4. 需要回到中继模式时点击 **退出直连**；插件会删除本机凭据记录并回退到最后可用的桌面中继。
+3. 登录成功后，面板会列出该账号、对应提供方路由与状态；额度区按账号分组显示 **Gemini Helium 活动额度** 和 **共享每日额度** 两条进度条，并附带重置时间、Token 与消息统计。
+4. 点击 **添加账号** 可再次走浏览器设备流登录另一个 FreeCode 账号。原有账号保留为 `freecode`，新账号使用独立路由 `freecode-<id>`；在 DSH 模型选择器中会显示为不同的 `FreeCode · 账号名` 提供方分组。
+5. 每个账号右侧的 **退出直连** 需要二次确认，只删除该账号的凭据、DPoP 私钥、工具别名与路由，不影响其他账号。主账号退出且中继可用时，`freecode` 路由回退到桌面中继。
+
+> 模型列表中的每个模型带有归属账号标签；点击该行的 **测试** 会请求对应账号自己的提供方路由，而不是借用其他账号的凭据。
 
 直连模式的特点：
 
@@ -168,7 +172,7 @@ DSH 注册目录使用可读的模型 ID 与展示名；FreeCode 上游仍使用
 - **共享每日额度**：来自 `GET /api/workspace/usage` 的 `today.usedRatio` / `today.resetsAt`，并附带 `totals.tokens` 与 `totals.messages` 累计统计。
 - 两条额度都归一化为安全的比例、标签、可用状态与重置时间；状态接口不返回 access token、refresh token 或 DPoP 私钥。
 
-共享每日额度是账号级汇总，不是逐模型账单。实测账号的直连目录没有 Muse，因此 Muse 不单独显示额度数字；Helium 活动额度与共享每日额度分别展示，不能互相替代。
+多账号模式下，每个已登录账号分别显示自己的两条进度条、重置时间与 Token/消息统计，不会把不同账号的百分比相加或混用。共享每日额度是账号级汇总，不是逐模型账单；Helium 活动额度与共享每日额度分别展示，不能互相替代。
 
 ### 中继模式：客户端活动额度缓存
 
@@ -269,9 +273,9 @@ FreeCode 桌面运行时 `local/runtime.mjs` 写有统一常量 `FUNDED_MODEL_LI
 
 - **中继地址限制**：只接受回环地址（`127.0.0.1`、`localhost`、`::1`）且路径为 `/v1` 的中继配置；被篡改的配置不能把中继密钥转发到网络主机。
 - **中继密钥**：只存在于宿主内存和 FreeCode 自己的配置文件中；本插件不写入 DSH 凭据库、不写入插件配置、不写日志，也不通过 `/api/freecode/*` 返回。
-- **直连凭据**：浏览器设备流取得的 access token、轮换 refresh token、DPoP 私钥、账号显示名与安装号只保存在 DSH 本机凭据库的记录 `dsh-freecode-connect/direct` 中。插件设置、日志、状态接口与浏览器 UI 都不包含这些秘密；退出直连会删除该记录。
+- **直连凭据**：主账号保存在 DSH 本机凭据库的 `dsh-freecode-connect/direct`，后续账号各自保存在 `dsh-freecode-connect/direct-account/<id>`；每个账号的 access token、轮换 refresh token、DPoP 私钥、账号显示名与安装号彼此独立。工具签名别名表也按账号分开保存。插件设置、日志、状态接口与浏览器 UI 都不包含这些秘密；单独退出账号只删除该账号的记录。
 - **直连目标固定**：授权只发往 `https://auth.freecode.sh`，目录、用量与推理只发往 `https://api.freecode.sh`；不会根据浏览器输入或中继配置改变目标主机。推理请求由宿主 `fetch` 发出，浏览器不接触 access token 或 DPoP proof。
-- **直连状态最小化**：`/api/freecode/status` 只返回当前模式、账号名/邮箱、归一化今日额度与 Token/消息总量、模型元数据与错误码；`/auth/start` 与 `/auth/poll` 只返回设备码、授权链接、有效期和登录状态，不返回 token 或私钥。
+- **直连状态最小化**：`/api/freecode/status` 返回每个账号的显示名/邮箱、独立路由、归一化活动额度与共享每日额度、Token/消息总量、模型元数据与错误码；`/auth/start`、`/auth/poll`、`/auth/cancel`、`/auth/logout` 只接受目标账号 id 并返回设备码、授权链接、有效期和登录状态，不返回 token 或私钥。
 - **中继探针不计费**：`GET /v1/models` 对有效中继密钥返回 `405`，对缺失/过期密钥返回 `401`；插件据此验证端口与鉴权，不发起推理。
 - **浏览器同源接口**：浏览器只访问同源的 `/api/freecode/*`，由 DSH 的 `connection.fetch` 路由负责准入。可用的管理路由为状态、测试、开始/轮询/取消浏览器登录、退出直连。
 - **中继额度只读**：中继额度预览只读 FreeCode 渲染进程的 Local Storage 展示缓存；只有直连模式使用插件自己通过设备流取得的账号凭据。
@@ -280,7 +284,7 @@ FreeCode 桌面运行时 `local/runtime.mjs` 写有统一常量 `FUNDED_MODEL_LI
 
 - **中继模式依赖桌面客户端**：中继模式接入客户端自带的本机中继，客户端关闭后请求会失败。可启用浏览器直连模式脱离客户端。
 - **直连模式是非官方逆向能力**：依赖 FreeCode 公开 CLI 客户端的设备流、DPoP、机器身份头与当前 `0.1.0-rc.2037` 版本契约；FreeCode 更新协议或客户端版本后可能失效，并可能带来账号或服务条款风险。
-- **直连目录可能少于桌面中继**：实测账号直连只列出 DeepSeek 与 Helium，Muse 不在 funded-models 中且上游以 `unsupported_model_route` 拒绝。直连推理只注册上游实际授予的模型，不会把中继目录强行合并进来。
+- **各账号目录可能不同**：实测账号直连目录曾只列出 DeepSeek 与 Helium，Muse 不在 funded-models 中且上游以 `unsupported_model_route` 拒绝。每个路由只注册该账号实际获得的模型；不同账号的模型列表与额度独立更新。
 - **直连共享每日额度是账号级汇总**：`today.usedRatio` 与 Token/消息总量来自 `/api/workspace/usage`，不是逐模型账单；Helium 活动额度单独来自 funded-models 的 promotion 字段。
 - **跟随 FreeCode 的目录**：模型名称、可用性、额度与声明能力由 FreeCode 决定；不同账号看到的模型可能不同。
 - **中继额度预览不完整**：中继模式只展示客户端缓存中已有的 Gemini Helium 活动额度；账号级每日用量需要直连模式。
@@ -292,7 +296,7 @@ FreeCode 桌面运行时 `local/runtime.mjs` 写有统一常量 `FUNDED_MODEL_LI
 ## 开发
 
 ```powershell
-npm test          # 38 项单元与清单测试，纯 Node，不需要启动 DSH
+npm test          # 40 项单元与清单测试，纯 Node，不需要启动 DSH
 npm run check     # 全部语法检查 + 测试
 npm pack --dry-run
 ```
@@ -306,6 +310,7 @@ npm pack --dry-run
 - 双模式生命周期：直连优先、无中继配置也可注册、目录变更通知、退出直连回退最后可用中继。
 - 直连认证：设备流登录与轮询、DPoP proof 校验、凭据秘密不进入状态接口、并发请求只刷新一次轮换 refresh token、退出清除凭据。
 - 直连工具签名：长 vertex ID 的 SSE 别名改写、`tool_use`/`tool_result` 双向恢复、映射跨重载持久化、旧会话截断工具回合的兼容清理。
+- 多账号池：两个独立账号的设备流登录、不同 DPoP 密钥/token/目录/双额度、凭据存储重载发现、单账号退出不影响其他账号，以及多路由注册与主路由中继回退。
 - 直连目录与用量归一化：可读模型 ID/展示名、只保留安全额度字段。
 - 额度缓存解析：LevelDB 日志中的完整 JSON 提取、当前账号匹配、已用/剩余比例与重置时间。
 - 插件清单、双语元数据、原创 SVG 图标、客户端主题 token 与中英文案键集合。
@@ -318,6 +323,8 @@ npm pack --dry-run
 | `lib/freecode.js` | 配置读取、回环校验、模型目录与显示名覆盖、鉴权探针、诊断脱敏 |
 | `lib/provider-runtime.js` | 双模式提供方状态机：直连优先、中继回退、目录更新通知与注册恢复 |
 | `lib/direct-auth.js` | 浏览器设备流、DPoP 请求头、凭据轮换、账号目录/用量同步与直连 `fetch` |
+| `lib/direct-pool.js` | 多账号协调：独立凭据记录、登录/轮询/退出、稳定路由 id、每账号状态与额度 |
+| `lib/multi-provider-runtime.js` | 多提供方路由注册：各直连账号独立路由，主路由在中继与主账号之间切换 |
 | `lib/vendor/freecode2api/` | 从 MIT 参考实现适配的 DPoP、设备流与机器指纹工具，附原许可证与 NOTICE |
 | `lib/relay-manager.js` | 中继快照、提供方注册与更新失败恢复的状态机 |
 | `lib/quota.js` | 只读解析 FreeCode 客户端 Local Storage 中的活动额度缓存 |
@@ -334,7 +341,7 @@ npm pack --dry-run
 - [c1660181647-hash/freecode2api](https://github.com/c1660181647-hash/freecode2api)：把 `freecode.sh` 转成 OpenAI 兼容接口的 Python Cookie + WebSocket 网关。
 - [2951461586/FreeCode2API](https://github.com/2951461586/FreeCode2API)：逆向 FreeCode 设备登录与上游 Anthropic 推理接口的 Go 网关。其 `magpie-plugin` 子目录采用 MIT 许可；本插件的直连模式**包含并改编了其中 `dpop.mjs`、`identity.mjs`、`deviceflow.mjs`、`constants.mjs`**，原许可证与归属见 [`lib/vendor/freecode2api/LICENSE`](lib/vendor/freecode2api/LICENSE) 和 [`NOTICE.md`](lib/vendor/freecode2api/NOTICE.md)。
 
-本插件的直连模式面向**单账号**：使用本机稳定设备身份，不包含多账号池、设备盐轮换或规避设备限流的功能。默认中继模式仍复用已登录桌面客户端的本机中继。
+本插件的直连模式支持**多个独立账号**，但每个账号只使用自己的正常浏览器授权、独立 DPoP 密钥与独立刷新令牌；不包含设备盐轮换、伪造多台设备或规避设备限流的功能。默认中继模式仍复用已登录桌面客户端的本机中继。
 
 ## License
 

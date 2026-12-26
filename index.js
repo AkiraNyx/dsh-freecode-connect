@@ -19,8 +19,9 @@ import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai';
 import { resolveRetryPolicy } from '@deepseek-ai/dsh-llm';
 import { createProvider } from '@earendil-works/pi-ai';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
-import { createProviderRuntime } from './lib/provider-runtime.js';
-import { createDirectController, DIRECT_API_BASE } from './lib/direct-auth.js';
+import { createMultiProviderRuntime } from './lib/multi-provider-runtime.js';
+import { createDirectPool, directAccountDisplayName } from './lib/direct-pool.js';
+import { DIRECT_API_BASE } from './lib/direct-auth.js';
 import { readFreecodeQuota } from './lib/quota.js';
 import {
   DEFAULT_CONTEXT_WINDOW,
@@ -91,14 +92,15 @@ const INERT_AUTH = {
 // only at the API boundary so model directories, saved selections, diagnostics,
 // and error messages never expose the old alias as the registered model name.
 const anthropicApi = anthropicMessagesApi();
-let directController;
+let directPool;
 function toWireModel(model) {
   const wireId = wireModelId(model.id);
   return wireId === model.id ? model : { ...model, id: wireId };
 }
 function requestOptions(model, options) {
-  if (model.baseUrl === DIRECT_API_BASE && directController) {
-    return { ...options, fetch: directController.authenticatedFetch };
+  if (model.baseUrl === DIRECT_API_BASE && directPool) {
+    const fetchImpl = directPool.fetchForProvider(model.provider);
+    if (fetchImpl) return { ...options, fetch: fetchImpl };
   }
   return options;
 }
@@ -149,7 +151,7 @@ export function apply(ctx) {
 
   let runtime;
   let testPending = false;
-  const direct = createDirectController({
+  const direct = createDirectPool({
     credentials: ctx.credentials,
     log,
     onChange: () => {
@@ -160,7 +162,7 @@ export function apply(ctx) {
       }
     },
   });
-  directController = direct;
+  directPool = direct;
 
   const adapter = new FreeCodeAdapter({
     // Reading happens here, before the adapter builds an operation snapshot, so
@@ -171,7 +173,7 @@ export function apply(ctx) {
       return runtime?.profiles() ?? new Map();
     },
     auth: INERT_AUTH,
-    resolveApiKey: async () => runtime?.activeMode() === 'direct'
+    resolveApiKey: async provider => runtime?.modeFor(provider) === 'direct'
       ? DIRECT_AUTH_SENTINEL
       : runtime?.relaySnapshot()?.apiKey || undefined,
     resolveAttachments: () => ctx.get?.('attachments'),
@@ -183,11 +185,11 @@ export function apply(ctx) {
     },
   });
 
-  function buildProfiles(snapshot, mode) {
-    const models = buildModelDescriptors(snapshot);
+  function buildProfiles(snapshot, mode, providerId = PROVIDER_ID, displayName = PROVIDER_NAME) {
+    const models = buildModelDescriptors(snapshot, providerId);
     const provider = createProvider({
-      id: PROVIDER_ID,
-      name: PROVIDER_NAME,
+      id: providerId,
+      name: displayName,
       baseUrl: snapshot.apiRoot,
       auth: {
         apiKey: {
@@ -197,7 +199,7 @@ export function apply(ctx) {
             // the adapter reports the real failure from the protocol layer.
             if (mode === 'direct') {
               return {
-                auth: runtime?.activeMode() === 'direct' ? { apiKey: DIRECT_AUTH_SENTINEL } : {},
+                auth: runtime?.modeFor(providerId) === 'direct' ? { apiKey: DIRECT_AUTH_SENTINEL } : {},
                 source: 'freecode-direct-dpop',
               };
             }
@@ -213,10 +215,10 @@ export function apply(ctx) {
     });
     return new Map([
       [
-        PROVIDER_ID,
+        providerId,
         {
-          provider: PROVIDER_ID,
-          displayName: PROVIDER_NAME,
+          provider: providerId,
+          displayName,
           streamIdleTimeoutMs: STREAM_IDLE_TIMEOUT_MS,
           retryPolicy: resolveRetryPolicy(undefined, 'dsh-freecode-connect retryPolicy'),
           configuredMaxTokens: new Map(),
@@ -232,8 +234,8 @@ export function apply(ctx) {
     return buildProfiles(snapshot, 'relay');
   }
 
-  function directSnapshot() {
-    const catalog = direct.currentCatalog();
+  function directSnapshot(controller) {
+    const catalog = controller.currentCatalog();
     return {
       apiRoot: DIRECT_API_BASE,
       models: catalog.models.map(model => ({
@@ -245,35 +247,47 @@ export function apply(ctx) {
     };
   }
 
-  function buildDirectProfiles() {
-    return buildProfiles(directSnapshot(), 'direct');
+  function buildDirectProfiles(account) {
+    return buildProfiles(directSnapshot(account.controller), 'direct', account.providerId, directAccountDisplayName(account));
   }
 
   async function buildStatus({ force = false } = {}) {
     runtime.refresh();
     const directStatus = await direct.status({ refresh: true, force });
+    runtime.refresh();
     const snapshot = runtime.relaySnapshot();
     const registered = runtime.registered();
     const registrationError = runtime.registrationError();
     const readCode = runtime.relayReadCode();
-    const mode = directStatus.active ? 'direct' : 'relay';
-    let relay = publicRelayView(snapshot);
+    const relay = publicRelayView(snapshot);
+    const accounts = directStatus.accounts.map(state => {
+      const account = direct.accountById(state.accountId);
+      const { catalog: _catalog, ...safe } = state;
+      const models = state.active && account
+        ? buildModelDescriptors(directSnapshot(account.controller), state.providerId).map(model => ({
+            id: model.id,
+            provider: state.providerId,
+            name: model.name,
+            contextWindow: model.contextWindow,
+            contextMeasured: measuredContextWindow(wireModelId(model.id)) !== undefined,
+            maxTokens: model.maxTokens,
+            input: [...model.input],
+          }))
+        : [];
+      return {
+        ...safe,
+        models,
+        routeRegistered: runtime.profiles().has(state.providerId) && runtime.modeFor(state.providerId) === 'direct',
+      };
+    });
+    const activeDirect = accounts.filter(account => account.active);
+    const mode = activeDirect.length > 0 ? 'direct' : 'relay';
+    const relayRouteActive = runtime.modeFor(PROVIDER_ID) === 'relay';
     let probe = { reachable: false, authenticated: false, code: 'relay_unreachable' };
     let connected = false;
-    if (mode === 'relay') {
+    if (relayRouteActive) {
       probe = await probeRelay(snapshot, { timeoutMs: RELAY_PROBE_TIMEOUT_MS });
       connected = probe.reachable && probe.authenticated;
-    }
-    let directModels = [];
-    if (mode === 'direct') {
-      directModels = buildModelDescriptors(directSnapshot()).map(model => ({
-        id: model.id,
-        name: model.name,
-        contextWindow: model.contextWindow,
-        contextMeasured: measuredContextWindow(wireModelId(model.id)) !== undefined,
-        maxTokens: model.maxTokens,
-        input: [...model.input],
-      }));
     }
     // A failed current config read makes a relay-only last-good snapshot
     // stale. Direct mode has its own account session and does not depend on it.
@@ -281,7 +295,9 @@ export function apply(ctx) {
       ? registered && !registrationError
       : registered && connected && !readCode;
     const error = registrationError
-      ?? (mode === 'direct' ? (directStatus.error ?? directStatus.remoteError) : (readCode ?? probe.code ?? (connected ? undefined : 'relay_unreachable')));
+      ?? (mode === 'direct'
+        ? activeDirect.map(account => account.error ?? account.remoteError).find(Boolean)
+        : (readCode ?? probe.code ?? (connected ? undefined : 'relay_unreachable')));
     let quota;
     try {
       quota = readFreecodeQuota();
@@ -295,6 +311,8 @@ export function apply(ctx) {
       mode,
       registered,
       ready,
+      accounts,
+      relayRouteActive,
       relay: relay
         ? {
             discovered: true,
@@ -311,11 +329,8 @@ export function apply(ctx) {
             authenticated: probe.authenticated,
             configPath,
           },
-      models: mode === 'direct' ? directModels : relay?.models ?? [],
-      direct: (() => {
-        const { catalog: _catalog, ...safe } = directStatus;
-        return safe;
-      })(),
+      models: activeDirect[0]?.models ?? relay?.models ?? [],
+      direct: activeDirect[0] ?? accounts[0] ?? {},
       quota,
       error,
       configError: readCode,
@@ -347,10 +362,22 @@ export function apply(ctx) {
       runtime.refresh();
       const snapshot = runtime.relaySnapshot();
       if (!runtime.registered()) return reply({ ok: false, code: 'not_ready' }, 503);
-      const activeDirect = runtime.activeMode() === 'direct';
+      let provider = typeof body.provider === 'string' && body.provider ? body.provider : undefined;
+      if (!provider && typeof body.accountId === 'string') {
+        provider = direct.accountById(body.accountId)?.providerId;
+      }
+      if (!provider) {
+        provider = runtime.modeFor(PROVIDER_ID) === 'direct'
+          ? PROVIDER_ID
+          : runtime.routes()[0] ?? PROVIDER_ID;
+      }
+      const account = direct.accountForProvider(provider);
+      const activeDirect = runtime.modeFor(provider) === 'direct' && Boolean(account);
       const availableModels = activeDirect
-        ? direct.currentCatalog().models.map(entry => entry.publicId)
-        : (snapshot?.models ?? []).map(entry => entry.publicId);
+        ? account.controller.currentCatalog().models.map(entry => entry.publicId)
+        : runtime.modeFor(provider) === 'relay'
+          ? (snapshot?.models ?? []).map(entry => entry.publicId)
+          : [];
       if (availableModels.length === 0) return reply({ ok: false, code: 'not_ready' }, 503);
       const model = typeof body.model === 'string' && body.model
         ? canonicalPublicModelId(body.model)
@@ -384,7 +411,7 @@ export function apply(ctx) {
       const toolCalls = [];
 
       const stream = ctx.llm.stream({
-        provider: PROVIDER_ID,
+        provider,
         model,
         messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
         ...(tools ? { tools } : {}),
@@ -416,6 +443,7 @@ export function apply(ctx) {
         }, 502);
       }
       const common = {
+        provider,
         model,
         mode: toolsMode ? 'tools' : 'text',
         finish: finish?.kind ?? 'unknown',
@@ -443,13 +471,12 @@ export function apply(ctx) {
     }
   }
 
-  runtime = createProviderRuntime({
+  runtime = createMultiProviderRuntime({
     readRelay: () => readRelaySnapshot({ configPath }),
     buildRelayProfiles,
     buildDirectProfiles,
-    direct,
-    register: () => ctx.llm.registerAdapter([PROVIDER_ID], adapter),
-    providerId: PROVIDER_ID,
+    directPool: direct,
+    register: routes => ctx.llm.registerAdapter(routes, adapter),
     log,
   });
 
@@ -458,7 +485,7 @@ export function apply(ctx) {
   runtime.refresh();
   direct.ready().then(async () => {
     runtime.refresh();
-    if (direct.active()) await direct.refreshRemote().catch(() => {});
+    if (direct.activeAccounts().length > 0) await direct.refreshRemote().catch(() => {});
   }).catch((error) => log.warn(`direct mode initialization failed: ${errorText(error)}`));
   ctx.effect(() => {
     const timer = setInterval(() => {
@@ -471,7 +498,7 @@ export function apply(ctx) {
     return () => {
       runtime.dispose();
       direct.dispose();
-      if (directController === direct) directController = undefined;
+      if (directPool === direct) directPool = undefined;
       clearInterval(timer);
     };
   });
@@ -501,9 +528,15 @@ export function apply(ctx) {
       path: `${ROUTE_PREFIX}/auth/start`,
       methods: ['POST'],
       requestBody: 'buffered',
-      async fetch() {
+      async fetch(request) {
         try {
-          return reply({ ok: true, ...(await direct.startLogin()) });
+          let body = {};
+          try {
+            const raw = await request.text();
+            if (raw.trim()) body = JSON.parse(raw);
+          } catch {}
+          const accountId = typeof body?.accountId === 'string' && body.accountId ? body.accountId : undefined;
+          return reply({ ok: true, ...(await direct.startLogin(accountId)) });
         } catch (error) {
           return reply({ ok: false, code: typeof error?.code === 'string' ? error.code : 'login_start_failed' }, 502);
         }
@@ -513,9 +546,12 @@ export function apply(ctx) {
       path: `${ROUTE_PREFIX}/auth/poll`,
       methods: ['POST'],
       requestBody: 'buffered',
-      async fetch() {
+      async fetch(request) {
         try {
-          return reply({ ok: true, ...(await direct.pollLogin()) });
+          const raw = await request.text();
+          const body = raw.trim() ? JSON.parse(raw) : {};
+          if (typeof body?.accountId !== 'string' || !body.accountId) return reply({ ok: false, code: 'account_id_required' }, 400);
+          return reply({ ok: true, ...(await direct.pollLogin(body.accountId)) });
         } catch (error) {
           return reply({ ok: false, code: typeof error?.code === 'string' ? error.code : 'login_poll_failed' }, 502);
         }
@@ -525,8 +561,13 @@ export function apply(ctx) {
       path: `${ROUTE_PREFIX}/auth/cancel`,
       methods: ['POST'],
       requestBody: 'buffered',
-      async fetch() {
-        direct.cancelLogin();
+      async fetch(request) {
+        let accountId;
+        try {
+          const raw = await request.text();
+          accountId = raw.trim() ? JSON.parse(raw)?.accountId : undefined;
+        } catch {}
+        if (typeof accountId === 'string' && accountId) await direct.cancelLogin(accountId);
         return reply({ ok: true });
       },
     }));
@@ -534,9 +575,12 @@ export function apply(ctx) {
       path: `${ROUTE_PREFIX}/auth/logout`,
       methods: ['POST'],
       requestBody: 'buffered',
-      async fetch() {
+      async fetch(request) {
         try {
-          await direct.logout();
+          const raw = await request.text();
+          const body = raw.trim() ? JSON.parse(raw) : {};
+          if (typeof body?.accountId !== 'string' || !body.accountId) return reply({ ok: false, code: 'account_id_required' }, 400);
+          await direct.logout(body.accountId);
           runtime.refresh();
           return reply({ ok: true });
         } catch (error) {

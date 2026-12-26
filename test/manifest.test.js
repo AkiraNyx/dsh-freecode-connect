@@ -150,5 +150,10 @@ test('client removes unnecessary disclaimers and supports improved dialog intera
   }
   assert.match(source, /event\.target === dialog\.current/);
   assert.match(source, /navigator\.clipboard\?\.writeText/);
-  assert.match(source, /runTest\(model\.id\)/);
+  assert.match(source, /runTest\(model\.id, model\.provider\)/);
+  assert.match(source, /data-account-id/);
+  assert.match(source, /addAccount: '添加账号'/);
+  assert.match(source, /accountId: pendingAccountId/);
+  assert.match(source, /logoutDirect\(account\.accountId\)/);
+  assert.match(source, /runTest\(models\[0\]\?\.id, models\[0\]\?\.provider\)/);
 });

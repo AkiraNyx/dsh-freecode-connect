@@ -59,6 +59,9 @@ window.__ModuleLoader__.load({
       configNoModels: '本机中继未返回任何可用模型。',
       authErrorHint: '中继端口可达，但临时密钥校验失败。',
       directLogin: '浏览器登录',
+      addAccount: '添加账号',
+      accountsHeading: '账号',
+      accountRoute: '路由',
       directSwitch: '切换直连',
       directRelogin: '重新登录',
       directStarting: '请求中…',
@@ -151,6 +154,9 @@ window.__ModuleLoader__.load({
       configNoModels: 'Local relay exposed no models.',
       authErrorHint: 'Relay is reachable, but the temporary key was rejected.',
       directLogin: 'Sign in with browser',
+      addAccount: 'Add account',
+      accountsHeading: 'Accounts',
+      accountRoute: 'Route',
       directSwitch: 'Switch to direct',
       directRelogin: 'Sign in again',
       directStarting: 'Requesting…',
@@ -225,6 +231,12 @@ window.__ModuleLoader__.load({
       .fcc-icon-btn:hover { color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); }
       .fcc-card { border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px; padding: 13px; display: grid; gap: 11px; background: var(--dsw-alias-bg-layer-2); }
       .fcc-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+      .fcc-account-list { display: grid; gap: 8px; }
+      .fcc-account-row { border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; padding: 9px 10px; display: grid; gap: 7px; background: var(--dsw-alias-bg-layer-1); }
+      .fcc-account-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
+      .fcc-account-name { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+      .fcc-account-group { display: grid; gap: 7px; }
+      .fcc-account-group + .fcc-account-group { margin-top: 4px; }
       .fcc-statusline { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 650; min-width: 0; }
       .fcc-meta-right { font-size: 11px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
       .fcc-code-badge { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); color: var(--dsw-alias-label-secondary); border: 1px solid var(--dsw-alias-border-l1); white-space: nowrap; }
@@ -421,7 +433,7 @@ window.__ModuleLoader__.load({
       const [testState, setTestState] = useState(null);
       const [modelResults, setModelResults] = useState({});
       const [authState, setAuthState] = useState({ phase: 'idle' });
-      const [confirmLogout, setConfirmLogout] = useState(false);
+      const [confirmLogoutId, setConfirmLogoutId] = useState(null);
       const [copied, setCopied] = useState(false);
       const dialog = useRef(null);
       const trigger = useRef(null);
@@ -484,8 +496,11 @@ window.__ModuleLoader__.load({
         }
       }, [status?.ready]);
 
-      const pendingAuth = status?.direct?.pending;
+      const accounts = Array.isArray(status?.accounts) ? status.accounts : [];
+      const pendingAccount = accounts.find(account => account.pending && typeof account.pending === 'object');
+      const pendingAuth = pendingAccount?.pending;
       const pendingCode = pendingAuth?.userCode;
+      const pendingAccountId = pendingAccount?.accountId;
 
       useEffect(() => {
         if (!pendingCode) return undefined;
@@ -496,10 +511,13 @@ window.__ModuleLoader__.load({
         };
         async function tick() {
           try {
-            const result = await api('/auth/poll', { method: 'POST', timeout: 25_000 });
+            const result = await api('/auth/poll', { method: 'POST', body: { accountId: pendingAccountId }, timeout: 25_000 });
             if (stopped) return;
             if (result.status === 'signed_in') {
-              setStatus(prev => prev ? { ...prev, direct: { ...prev.direct, pending: undefined } } : prev);
+              setStatus(prev => prev ? {
+                ...prev,
+                accounts: (prev.accounts || []).map(account => account.accountId === pendingAccountId ? { ...account, pending: undefined } : account),
+              } : prev);
               setAuthState({ phase: 'idle' });
               fetchStatus({ manual: false, force: true });
               return;
@@ -508,7 +526,10 @@ window.__ModuleLoader__.load({
               schedule(Math.max(2, Number(result.interval) || 5) * 1000);
               return;
             }
-            setStatus(prev => prev ? { ...prev, direct: { ...prev.direct, pending: undefined } } : prev);
+            setStatus(prev => prev ? {
+              ...prev,
+              accounts: (prev.accounts || []).map(account => account.accountId === pendingAccountId ? { ...account, pending: undefined } : account),
+            } : prev);
             setAuthState({
               phase: 'error',
               message: result.status === 'expired'
@@ -525,7 +546,7 @@ window.__ModuleLoader__.load({
           stopped = true;
           if (timer) window.clearTimeout(timer);
         };
-      }, [pendingCode]);
+      }, [pendingCode, pendingAccountId]);
 
       async function copyCode() {
         if (!pendingCode) return;
@@ -536,38 +557,47 @@ window.__ModuleLoader__.load({
         timers.current.copy = window.setTimeout(() => setCopied(false), 2_000);
       }
 
-      function requestLogoutConfirm() {
-        setConfirmLogout(true);
+      function requestLogoutConfirm(accountId) {
+        setConfirmLogoutId(accountId);
         clearUiTimer('logout');
-        timers.current.logout = window.setTimeout(() => setConfirmLogout(false), 4_000);
+        timers.current.logout = window.setTimeout(() => setConfirmLogoutId(null), 4_000);
       }
 
       function cancelLogoutConfirm() {
         clearUiTimer('logout');
-        setConfirmLogout(false);
+        setConfirmLogoutId(null);
       }
 
-      async function runTest(modelId) {
-        const models = Array.isArray(status?.models) ? status.models : [];
+      async function runTest(modelId, providerId) {
+        const available = Array.isArray(status?.accounts)
+          ? status.accounts.filter(account => account.active).flatMap(account => (account.models || []).map(model => ({
+              ...model,
+              provider: model.provider || account.providerId,
+              accountName: account.displayName,
+            })))
+          : [];
+        const relayModels = available.length === 0 ? (Array.isArray(status?.models) ? status.models.map(model => ({ ...model, provider: 'freecode' })) : []) : [];
+        const models = available.length > 0 ? available : relayModels;
         if (!status?.ready || !models.length) return;
-        const target = models.find(item => item.id === modelId) || models[0];
-        const modelName = target.name || target.id;
+        const target = models.find(item => item.id === modelId && (!providerId || item.provider === providerId)) || models[0];
+        const resultKey = `${target.provider}:${target.id}`;
+        const modelName = target.accountName ? `${target.name || target.id} · ${target.accountName}` : (target.name || target.id);
         requests.current.test?.abort();
         const controller = new AbortController();
         requests.current.test = controller;
-        setTestState({ phase: 'pending', modelId: target.id, modelName });
+        setTestState({ phase: 'pending', modelId: target.id, providerId: target.provider, modelKey: resultKey, modelName });
         try {
           const result = await api('/test', {
             method: 'POST',
-            body: { model: target.id },
+            body: { model: target.id, provider: target.provider },
             signal: controller.signal,
             timeout: 85_000,
           });
           if (requests.current.test === controller) {
             const reply = typeof result.text === 'string' && result.text.trim() ? result.text.trim() : t('testNoText');
             const latencyMs = Number.isFinite(result.latencyMs) ? result.latencyMs : null;
-            setModelResults(prev => ({ ...prev, [target.id]: { ok: true, latencyMs, text: reply } }));
-            setTestState({ phase: 'ok', modelId: target.id, modelName, text: reply, latencyMs });
+            setModelResults(prev => ({ ...prev, [resultKey]: { ok: true, latencyMs, text: reply } }));
+            setTestState({ phase: 'ok', modelId: target.id, providerId: target.provider, modelKey: resultKey, modelName, text: reply, latencyMs });
             fetchStatus({ manual: false, force: true });
           }
         } catch (error) {
@@ -583,52 +613,58 @@ window.__ModuleLoader__.load({
             }[code];
             let detail = key ? t(key) : `${t('errorGeneric')} (${t('technicalCode')}: ${code})`;
             if (typeof error?.data?.message === 'string' && error.data.message.trim()) detail += ` — ${error.data.message.trim()}`;
-            setModelResults(prev => ({ ...prev, [target.id]: { ok: false, latencyMs: null, text: detail } }));
-            setTestState({ phase: 'error', modelId: target.id, modelName, text: detail, latencyMs: null });
+            setModelResults(prev => ({ ...prev, [resultKey]: { ok: false, latencyMs: null, text: detail } }));
+            setTestState({ phase: 'error', modelId: target.id, providerId: target.provider, modelKey: resultKey, modelName, text: detail, latencyMs: null });
           }
         } finally {
           if (requests.current.test === controller) delete requests.current.test;
         }
       }
 
-      async function startLogin() {
+      async function startLogin(accountId) {
         if (authState.phase === 'starting') return;
-        setAuthState({ phase: 'starting' });
+        setAuthState({ phase: 'starting', targetId: accountId });
         try {
-          const result = await api('/auth/start', { method: 'POST', timeout: 30_000 });
+          const result = await api('/auth/start', {
+            method: 'POST',
+            body: accountId ? { accountId } : undefined,
+            timeout: 30_000,
+          });
           if (result.status === 'signed_in') {
             setAuthState({ phase: 'idle' });
             await fetchStatus({ manual: false, force: true });
             return;
           }
-          setStatus(prev => ({ ...(prev || {}), direct: { ...(prev?.direct || {}), pending: result } }));
           setAuthState({ phase: 'idle' });
-          fetchStatus({ manual: false, force: false });
+          fetchStatus({ manual: false, force: true });
         } catch (error) {
           setAuthState({ phase: 'error', message: `${t('directLoginFailed')}${typeof error?.code === 'string' ? error.code : 'request_failed'}` });
         }
       }
 
-      async function cancelLogin() {
+      async function cancelLogin(accountId = pendingAccountId) {
         clearUiTimer('copy');
         setCopied(false);
         try {
-          await api('/auth/cancel', { method: 'POST', timeout: 10_000 });
+          await api('/auth/cancel', { method: 'POST', body: { accountId }, timeout: 10_000 });
         } catch {
           // Local pending code also expires on its own.
         }
-        setStatus(prev => prev ? { ...prev, direct: { ...prev.direct, pending: undefined } } : prev);
+        setStatus(prev => prev ? {
+          ...prev,
+          accounts: (prev.accounts || []).map(account => account.accountId === accountId ? { ...account, pending: undefined } : account),
+        } : prev);
         setAuthState({ phase: 'idle' });
         fetchStatus({ manual: false, force: false });
       }
 
-      async function logoutDirect() {
+      async function logoutDirect(accountId) {
         if (authState.phase === 'signing_out') return;
         clearUiTimer('logout');
-        setConfirmLogout(false);
-        setAuthState({ phase: 'signing_out' });
+        setConfirmLogoutId(null);
+        setAuthState({ phase: 'signing_out', targetId: accountId });
         try {
-          await api('/auth/logout', { method: 'POST', timeout: 15_000 });
+          await api('/auth/logout', { method: 'POST', body: { accountId }, timeout: 15_000 });
           setAuthState({ phase: 'idle' });
           setTestState(null);
           setModelResults({});
@@ -639,20 +675,22 @@ window.__ModuleLoader__.load({
       }
 
       const ready = status?.ready === true;
-      const directMode = ready && status?.mode === 'direct';
-      const direct = status?.direct && typeof status.direct === 'object' ? status.direct : {};
-      const directActive = direct.active === true;
-      const directUsage = directMode && direct.usage && typeof direct.usage === 'object' ? direct.usage : null;
+      const activeAccounts = accounts.filter(account => account.active === true);
+      const expiredAccounts = accounts.filter(account => account.needsLogin === true && account.active !== true);
+      const directMode = activeAccounts.length > 0;
+      const directActive = directMode;
       const discovered = status?.relay?.discovered === true;
-      const models = Array.isArray(status?.models) ? status.models : [];
+      const models = directMode
+        ? activeAccounts.flatMap(account => (account.models || []).map(model => ({
+            ...model,
+            provider: model.provider || account.providerId,
+            accountId: account.accountId,
+            accountName: account.displayName,
+          })))
+        : (Array.isArray(status?.models) ? status.models.map(model => ({ ...model, provider: 'freecode' })) : []);
       const quota = status?.quota?.ok === true ? status.quota : null;
       const relayPromotion = quota?.promotion && typeof quota.promotion === 'object' ? quota.promotion : null;
-      const directPromotion = directMode && direct.promotion && typeof direct.promotion === 'object'
-        ? direct.promotion
-        : directMode && direct.astraPromotion && typeof direct.astraPromotion === 'object'
-          ? direct.astraPromotion
-          : null;
-      const promotion = directMode ? directPromotion : relayPromotion;
+      const promotion = relayPromotion;
       const quotaObserved = quota ? formatClock(quota.observedAt) : null;
       const promotionUsed = promotion && Number.isFinite(promotion.usedRatio) ? Math.max(0, promotion.usedRatio) : null;
       const promotionRemaining = promotion && Number.isFinite(promotion.remainingRatio)
@@ -661,22 +699,15 @@ window.__ModuleLoader__.load({
       const promotionOk = Boolean(promotion) && promotion.available !== false && (promotionRemaining === null || promotionRemaining > 0);
       const promotionBar = promotionUsed === null ? 0 : Math.min(100, Math.max(0, promotionUsed * 100));
       const promotionReset = promotion?.resetsAt ? formatReset(promotion.resetsAt) : null;
-
-      const directToday = directUsage?.today && typeof directUsage.today === 'object' ? directUsage.today : {};
-      const directTotals = directUsage?.totals && typeof directUsage.totals === 'object' ? directUsage.totals : {};
-      const directUsed = Number.isFinite(directToday.usedRatio) ? Math.max(0, directToday.usedRatio) : null;
-      const directRemaining = Number.isFinite(directToday.remainingRatio)
-        ? Math.max(0, Math.min(1, directToday.remainingRatio))
-        : directUsed === null ? null : Math.max(0, 1 - directUsed);
-      const directAvailable = directRemaining === null || directRemaining > 0;
-      const directWarn = !directAvailable || (directRemaining !== null && directRemaining <= 0.15);
-      const directBar = directUsed === null ? 0 : Math.min(100, Math.max(0, directUsed * 100));
-      const directReset = directToday.resetsAt ? formatReset(directToday.resetsAt) : null;
-      const directObserved = direct.usageFetchedAt ? formatClock(direct.usageFetchedAt) : null;
-
-      const accountDisplay = [direct.account?.name, direct.account?.email]
-        .filter(part => typeof part === 'string' && part.trim())
-        .join(' · ');
+      const directRemainders = activeAccounts.map(account => {
+        const today = account.usage?.today && typeof account.usage.today === 'object' ? account.usage.today : {};
+        if (Number.isFinite(today.remainingRatio)) return Math.max(0, Math.min(1, today.remainingRatio));
+        if (Number.isFinite(today.usedRatio)) return Math.max(0, 1 - today.usedRatio);
+        return null;
+      }).filter(Number.isFinite);
+      const activeQuotaRatio = directMode
+        ? (directRemainders.length > 0 ? Math.min(...directRemainders) : null)
+        : promotionRemaining;
       const relayHost = status?.relay?.origin ? status.relay.origin.replace(/^https?:\/\//, '') : '';
 
       const isMissingConfig = status?.configError === 'config_not_found'
@@ -730,7 +761,7 @@ window.__ModuleLoader__.load({
           statusTitle = t('configErrorTitle');
           statusHint = configErrorMessage(status.configError);
           statusDetail = status.configError;
-        } else if (direct.needsLogin) {
+        } else if (expiredAccounts.length > 0) {
           dotClass = 'is-warn';
           pillClass = 'is-warn';
           summary = t('directExpired');
@@ -770,7 +801,6 @@ window.__ModuleLoader__.load({
         statusDetail = loadError;
       }
 
-      const activeQuotaRatio = directMode ? directRemaining : promotionRemaining;
       const quotaTooltip = ready && activeQuotaRatio !== null ? ` · ${t('quotaRemaining')} ${formatPercent(activeQuotaRatio)}` : '';
       const tooltip = ready
         ? `${t('brand')} · ${modeLabel} (${models.length})${quotaTooltip}`
@@ -792,9 +822,7 @@ window.__ModuleLoader__.load({
         const testingAny = testState?.phase === 'pending';
 
         let rightMeta = null;
-        if (!pendingCode && directMode && accountDisplay) {
-          rightMeta = h('span', { className: 'fcc-meta-right', title: accountDisplay }, accountDisplay);
-        } else if (!pendingCode && ready && !directMode && relayHost) {
+        if (!pendingCode && !directMode && ready && relayHost) {
           rightMeta = h('span', { className: 'fcc-meta-right', title: status.relay.origin }, relayHost);
         } else if (!pendingCode && statusDetail) {
           rightMeta = h('span', { className: 'fcc-code-badge' }, statusDetail);
@@ -821,9 +849,80 @@ window.__ModuleLoader__.load({
                 target: '_blank',
                 rel: 'noopener noreferrer',
               }, t('directOpen')),
-              h('button', { type: 'button', className: 'fcc-button', onClick: cancelLogin }, t('directCancel'))),
+              h('button', { type: 'button', className: 'fcc-button', onClick: () => cancelLogin() }, t('directCancel'))),
             h('p', { key: 'polling', className: 'fcc-muted' },
               `${t('directPolling')}${expiry ? ` · ${t('directExpires')}${expiry}` : ''}`),
+          ];
+        } else if (accounts.length > 0) {
+          const rows = accounts.filter(account => !account.pending).map(account => {
+            const active = account.active === true;
+            const expired = account.needsLogin === true || account.error === 'session_expired';
+            const isStarting = starting && authState.targetId === account.accountId;
+            const confirming = confirmLogoutId === account.accountId;
+            const email = typeof account.account?.email === 'string' ? account.account.email : '';
+            const actions = active
+              ? (confirming
+                  ? [
+                      h('button', {
+                        key: 'confirm',
+                        type: 'button',
+                        className: 'fcc-button fcc-button-danger fcc-button-sm',
+                        disabled: signingOut,
+                        onClick: () => logoutDirect(account.accountId),
+                      }, signingOut && authState.targetId === account.accountId ? t('directLoggingOut') : t('directConfirmLogout')),
+                      h('button', {
+                        key: 'cancel',
+                        type: 'button',
+                        className: 'fcc-button fcc-button-ghost fcc-button-sm',
+                        disabled: signingOut,
+                        onClick: cancelLogoutConfirm,
+                      }, t('directCancel')),
+                    ]
+                  : h('button', {
+                      type: 'button',
+                      className: 'fcc-button fcc-button-ghost fcc-button-sm',
+                      disabled: signingOut,
+                      onClick: () => requestLogoutConfirm(account.accountId),
+                    }, signingOut && authState.targetId === account.accountId ? t('directLoggingOut') : t('directLogout')))
+              : h('button', {
+                  type: 'button',
+                  className: 'fcc-button fcc-button-primary fcc-button-sm',
+                  disabled: starting,
+                  onClick: () => startLogin(account.accountId),
+                }, isStarting ? t('directStarting') : t('directRelogin'));
+            return h('div', { key: account.accountId, className: 'fcc-account-row', 'data-account-id': account.accountId, 'data-provider-id': account.providerId },
+              h('div', { className: 'fcc-account-head' },
+                h('div', null,
+                  h('div', { className: 'fcc-account-name' }, account.displayName || account.accountId),
+                  email && h('div', { className: 'fcc-muted' }, email)),
+                h('div', { className: 'fcc-actions' },
+                  h('span', { className: 'fcc-code-badge', title: `${t('accountRoute')} ${account.providerId}` }, account.providerId),
+                  h('span', { className: `fcc-pill ${active ? 'is-ready' : 'is-warn'}` }, active ? t('connected') : t('directExpired')))),
+              h('div', { className: 'fcc-actions' },
+                actions,
+                expired && !active && h('span', { className: 'fcc-muted' }, t('directExpiredHint'))));
+          });
+          body = [
+            h('div', { key: 'accounts', className: 'fcc-account-list' }, rows),
+            h('div', { key: 'actions', className: 'fcc-actions' },
+              h('button', {
+                type: 'button',
+                className: 'fcc-button fcc-button-primary',
+                disabled: starting || !models.length,
+                onClick: () => runTest(models[0]?.id, models[0]?.provider),
+              }, testingAny ? t('testing') : t('test')),
+              h('button', {
+                type: 'button',
+                className: 'fcc-button',
+                disabled: starting,
+                onClick: () => startLogin(),
+              }, starting && !authState.targetId ? t('directStarting') : t('addAccount')),
+              h('button', {
+                type: 'button',
+                className: 'fcc-button',
+                disabled: refreshing,
+                onClick: () => fetchStatus({ manual: true, force: true }),
+              }, refreshing ? t('refreshing') : t('refresh'))),
           ];
         } else if (ready) {
           body = [
@@ -832,7 +931,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'fcc-button fcc-button-primary',
                 disabled: !models.length || testingAny,
-                onClick: () => runTest(models[0]?.id),
+                onClick: () => runTest(models[0]?.id, models[0]?.provider),
               }, testingAny ? t('testing') : t('test')),
               h('button', {
                 type: 'button',
@@ -841,36 +940,12 @@ window.__ModuleLoader__.load({
                 onClick: () => fetchStatus({ manual: true, force: true }),
               }, refreshing ? t('refreshing') : t('refresh')),
               h('span', { className: 'fcc-actions-end' },
-                directMode
-                  ? (confirmLogout
-                      ? [
-                          h('button', {
-                            key: 'confirm',
-                            type: 'button',
-                            className: 'fcc-button fcc-button-danger fcc-button-sm',
-                            disabled: signingOut,
-                            onClick: logoutDirect,
-                          }, signingOut ? t('directLoggingOut') : t('directConfirmLogout')),
-                          h('button', {
-                            key: 'cancel',
-                            type: 'button',
-                            className: 'fcc-button fcc-button-ghost fcc-button-sm',
-                            disabled: signingOut,
-                            onClick: cancelLogoutConfirm,
-                          }, t('directCancel')),
-                        ]
-                      : h('button', {
-                          type: 'button',
-                          className: 'fcc-button fcc-button-ghost fcc-button-sm',
-                          disabled: signingOut,
-                          onClick: requestLogoutConfirm,
-                        }, signingOut ? t('directLoggingOut') : t('directLogout')))
-                  : h('button', {
-                      type: 'button',
-                      className: 'fcc-button fcc-button-ghost fcc-button-sm',
-                      disabled: starting,
-                      onClick: startLogin,
-                    }, starting ? t('directStarting') : t(direct.needsLogin ? 'directRelogin' : 'directSwitch')))),
+                h('button', {
+                  type: 'button',
+                  className: 'fcc-button fcc-button-ghost fcc-button-sm',
+                  disabled: starting,
+                  onClick: () => startLogin(),
+                }, starting ? t('directStarting') : t('directSwitch')))),
           ];
         } else {
           const canLogin = status !== null || !loadError;
@@ -881,7 +956,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'fcc-button fcc-button-primary',
                 disabled: starting,
-                onClick: startLogin,
+                onClick: () => startLogin(),
               }, starting ? t('directStarting') : t('directLogin')),
               h('button', {
                 type: 'button',
@@ -893,9 +968,12 @@ window.__ModuleLoader__.load({
         }
 
         const feedback = [];
-        if (direct.remoteError && directActive && !pendingCode) {
-          feedback.push(h('div', { key: 'remote-err', className: 'fcc-banner is-error', role: 'alert' },
-            h('span', null, `${t('technicalCode')} · ${direct.remoteError}`)));
+        if (!pendingCode) {
+          for (const account of activeAccounts) {
+            if (!account.remoteError) continue;
+            feedback.push(h('div', { key: `remote-err-${account.accountId}`, className: 'fcc-banner is-error', role: 'alert' },
+              h('span', null, `${account.displayName} · ${t('technicalCode')} · ${account.remoteError}`)));
+          }
         }
         if (authState.phase === 'error' && authState.message) {
           feedback.push(h('div', { key: 'auth-err', className: 'fcc-banner is-error', role: 'alert' },
@@ -936,52 +1014,83 @@ window.__ModuleLoader__.load({
 
       function quotaSection() {
         if (directMode) {
-          const cards = [];
-          if (promotion) {
-            cards.push(h('div', { key: 'promotion', className: 'fcc-quota-card' },
-              h('div', { className: 'fcc-quota-top' },
-                h('span', { className: 'fcc-quota-label' }, `${promotion.label || promotion.model} · ${t('quotaPromotionSuffix')}`),
-                h('span', { className: `fcc-quota-remaining ${promotionOk ? '' : 'is-off'}` },
-                  `${t('quotaRemaining')} ${formatPercent(promotionRemaining)}`)),
-              h('div', {
-                className: 'fcc-quota-track',
-                role: 'progressbar',
-                'aria-label': `${promotion.label || promotion.model} ${t('quotaUsed')}`,
-                'aria-valuemin': 0,
-                'aria-valuemax': 100,
-                ...(promotionUsed === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, promotionUsed) * 100) }),
-              }, h('div', { className: `fcc-quota-fill ${promotionOk ? '' : 'is-off'}`, style: { width: `${promotionBar}%` } })),
-              h('div', { className: 'fcc-quota-meta' },
-                h('span', null, `${t('quotaUsed')} ${formatPercent(promotionUsed)}`),
-                !promotionOk && h('span', null, promotionRemaining === 0 ? t('quotaExhausted') : t('quotaNotAvailable')),
-                promotionReset && h('span', null, `${t('quotaReset')}${promotionReset}`))));
-          }
-          if (directUsage) {
-            cards.push(h('div', { key: 'today', className: 'fcc-quota-card' },
-              h('div', { className: 'fcc-quota-top' },
-                h('span', { className: 'fcc-quota-label' }, t('quotaToday')),
-                h('span', { className: `fcc-quota-remaining ${directWarn ? 'is-off' : ''}` },
-                  `${t('quotaRemaining')} ${formatPercent(directRemaining)}`)),
-              h('div', {
-                className: 'fcc-quota-track',
-                role: 'progressbar',
-                'aria-label': `${t('quotaToday')} ${t('quotaUsed')}`,
-                'aria-valuemin': 0,
-                'aria-valuemax': 100,
-                ...(directUsed === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, directUsed) * 100) }),
-              }, h('div', { className: `fcc-quota-fill ${directWarn ? 'is-off' : ''}`, style: { width: `${directBar}%` } })),
-              h('div', { className: 'fcc-quota-meta' },
-                h('span', null, `${t('quotaUsed')} ${formatPercent(directUsed)}`),
-                !directAvailable && h('span', null, t('quotaExhausted')),
-                directReset && h('span', null, `${t('quotaReset')}${directReset}`),
-                Number.isFinite(directTotals.tokens) && h('span', null, `${t('quotaTokens')} ${formatCount(directTotals.tokens)}`),
-                Number.isFinite(directTotals.messages) && h('span', null, `${t('quotaMessages')} ${formatCount(directTotals.messages)}`))));
-          }
+          const groups = activeAccounts.map(account => {
+            const cards = [];
+            const accountPromotion = account.promotion && typeof account.promotion === 'object'
+              ? account.promotion
+              : account.astraPromotion && typeof account.astraPromotion === 'object'
+                ? account.astraPromotion
+                : null;
+            if (accountPromotion) {
+              const used = Number.isFinite(accountPromotion.usedRatio) ? Math.max(0, accountPromotion.usedRatio) : null;
+              const remaining = Number.isFinite(accountPromotion.remainingRatio)
+                ? Math.max(0, Math.min(1, accountPromotion.remainingRatio))
+                : used === null ? null : Math.max(0, 1 - used);
+              const ok = accountPromotion.available !== false && (remaining === null || remaining > 0);
+              const bar = used === null ? 0 : Math.min(100, Math.max(0, used * 100));
+              const reset = accountPromotion.resetsAt ? formatReset(accountPromotion.resetsAt) : null;
+              cards.push(h('div', { key: 'promotion', className: 'fcc-quota-card' },
+                h('div', { className: 'fcc-quota-top' },
+                  h('span', { className: 'fcc-quota-label' }, `${accountPromotion.label || accountPromotion.model} · ${t('quotaPromotionSuffix')}`),
+                  h('span', { className: `fcc-quota-remaining ${ok ? '' : 'is-off'}` },
+                    `${t('quotaRemaining')} ${formatPercent(remaining)}`)),
+                h('div', {
+                  className: 'fcc-quota-track',
+                  role: 'progressbar',
+                  'aria-label': `${accountPromotion.label || accountPromotion.model} ${t('quotaUsed')}`,
+                  'aria-valuemin': 0,
+                  'aria-valuemax': 100,
+                  ...(used === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, used) * 100) }),
+                }, h('div', { className: `fcc-quota-fill ${ok ? '' : 'is-off'}`, style: { width: `${bar}%` } })),
+                h('div', { className: 'fcc-quota-meta' },
+                  h('span', null, `${t('quotaUsed')} ${formatPercent(used)}`),
+                  !ok && h('span', null, remaining === 0 ? t('quotaExhausted') : t('quotaNotAvailable')),
+                  reset && h('span', null, `${t('quotaReset')}${reset}`))));
+            }
+            const usage = account.usage && typeof account.usage === 'object' ? account.usage : null;
+            if (usage) {
+              const today = usage.today && typeof usage.today === 'object' ? usage.today : {};
+              const totals = usage.totals && typeof usage.totals === 'object' ? usage.totals : {};
+              const used = Number.isFinite(today.usedRatio) ? Math.max(0, today.usedRatio) : null;
+              const remaining = Number.isFinite(today.remainingRatio)
+                ? Math.max(0, Math.min(1, today.remainingRatio))
+                : used === null ? null : Math.max(0, 1 - used);
+              const available = remaining === null || remaining > 0;
+              const warn = !available || (remaining !== null && remaining <= 0.15);
+              const bar = used === null ? 0 : Math.min(100, Math.max(0, used * 100));
+              const reset = today.resetsAt ? formatReset(today.resetsAt) : null;
+              cards.push(h('div', { key: 'today', className: 'fcc-quota-card' },
+                h('div', { className: 'fcc-quota-top' },
+                  h('span', { className: 'fcc-quota-label' }, t('quotaToday')),
+                  h('span', { className: `fcc-quota-remaining ${warn ? 'is-off' : ''}` },
+                    `${t('quotaRemaining')} ${formatPercent(remaining)}`)),
+                h('div', {
+                  className: 'fcc-quota-track',
+                  role: 'progressbar',
+                  'aria-label': `${t('quotaToday')} ${t('quotaUsed')}`,
+                  'aria-valuemin': 0,
+                  'aria-valuemax': 100,
+                  ...(used === null ? {} : { 'aria-valuenow': Math.round(Math.min(1, used) * 100) }),
+                }, h('div', { className: `fcc-quota-fill ${warn ? 'is-off' : ''}`, style: { width: `${bar}%` } })),
+                h('div', { className: 'fcc-quota-meta' },
+                  h('span', null, `${t('quotaUsed')} ${formatPercent(used)}`),
+                  !available && h('span', null, t('quotaExhausted')),
+                  reset && h('span', null, `${t('quotaReset')}${reset}`),
+                  Number.isFinite(totals.tokens) && h('span', null, `${t('quotaTokens')} ${formatCount(totals.tokens)}`),
+                  Number.isFinite(totals.messages) && h('span', null, `${t('quotaMessages')} ${formatCount(totals.messages)}`))));
+            }
+            const observed = account.usageFetchedAt ? formatClock(account.usageFetchedAt) : null;
+            return h('div', { key: account.accountId, className: 'fcc-account-group', 'data-account-id': account.accountId, 'data-provider-id': account.providerId },
+              h('div', { className: 'fcc-section-head' },
+                h('h3', null, account.displayName || account.accountId),
+                observed && h('span', { className: 'fcc-muted' }, observed)),
+              cards.length > 0 ? cards : h('p', { className: 'fcc-muted' }, t('quotaUnavailable')));
+          });
           return h('section', { className: 'fcc-section', 'aria-label': t('quotaHeading') },
             h('div', { className: 'fcc-section-head' },
               h('h3', null, t('quotaHeading')),
-              directObserved && h('span', { className: 'fcc-muted' }, directObserved)),
-            cards.length > 0 ? cards : h('p', { className: 'fcc-muted' }, t('quotaUnavailable')));
+              h('span', { className: 'fcc-pill' }, String(activeAccounts.length))),
+            ...groups);
         }
         if (ready && promotion) {
           return h('section', { className: 'fcc-section', 'aria-label': t('quotaHeading') },
@@ -1011,16 +1120,18 @@ window.__ModuleLoader__.load({
 
       function modelRow(model) {
         const hasImage = Array.isArray(model.input) && model.input.includes('image');
+        const resultKey = `${model.provider || 'freecode'}:${model.id}`;
         const modelQuota = !directMode && promotion && promotion.model === model.id && promotionRemaining !== null
           ? `${t('quotaRemaining')} ${formatPercent(promotionRemaining)}`
           : null;
-        const result = modelResults[model.id];
-        const isTestingThis = testState?.phase === 'pending' && testState.modelId === model.id;
+        const result = modelResults[resultKey];
+        const isTestingThis = testState?.phase === 'pending' && testState.modelKey === resultKey;
         const anyTesting = testState?.phase === 'pending';
-        return h('li', { key: model.id, className: 'fcc-model', 'data-model-id': model.id },
+        return h('li', { key: resultKey, className: 'fcc-model', 'data-model-id': model.id, 'data-provider-id': model.provider || 'freecode' },
           h('div', { className: 'fcc-model-main' },
             h('span', { className: 'fcc-model-name' }, model.name || model.id),
             h('div', { className: 'fcc-model-meta' },
+              model.accountName && h('span', { className: 'fcc-model-tag' }, model.accountName),
               h('span', { title: formatCount(model.contextWindow) }, `${formatCompactTokens(model.contextWindow)} ${t('contextShort')}`),
               h('span', { title: formatCount(model.maxTokens) }, `${formatCompactTokens(model.maxTokens)} ${t('outputShort')}`),
               hasImage && h('span', { className: 'fcc-model-tag' }, t('imageBadge')),
@@ -1036,7 +1147,7 @@ window.__ModuleLoader__.load({
               type: 'button',
               className: 'fcc-button fcc-button-sm',
               disabled: anyTesting,
-              onClick: () => runTest(model.id),
+              onClick: () => runTest(model.id, model.provider),
             }, isTestingThis ? t('testing') : t('testShort'))));
       }
 
@@ -1068,7 +1179,7 @@ window.__ModuleLoader__.load({
             clearUiTimer('logout');
             requests.current.test?.abort();
             setCopied(false);
-            setConfirmLogout(false);
+            setConfirmLogoutId(null);
             setTestState(null);
             setModelResults({});
             setLoadError(null);

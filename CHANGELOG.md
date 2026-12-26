@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.0.0
+
+- Add multi-account browser direct mode: log in multiple FreeCode accounts through the device flow and keep each account active independently.
+- Preserve the original account as the primary `freecode` route; each additional account receives a stable independent route `freecode-<8hex>` and display name `FreeCode · <account> (<id>)`.
+- Isolate every account's credentials, DPoP key, rotating refresh token, installation identity, funded-model catalog, tool-signature alias table, and usage refresh state.
+- Discover saved additional accounts from the DSH credential store across plugin reloads and DSH restarts.
+- Render each active account as its own quota group with independent **Gemini Helium promotion** and **shared daily allowance** bars, reset times, token/message totals, and refresh timestamp.
+- Add **Add account / 添加账号** to the status dialog; device-code polling, cancellation, and logout now carry the target account id. Logout requires per-account confirmation and removes only that account's direct/tool-alias records.
+- Run per-model connection tests against the selected account's provider route; model rows show their owning account and test results are keyed by `provider:model`.
+- Keep the desktop relay as fallback on the primary `freecode` route only while the primary browser account is inactive; additional accounts never share credentials or routes.
+- Add unit coverage for two independent accounts, distinct JWK/tokens/catalogs/quotas, discovery after reload, individual logout isolation, multi-route registration, and relay fallback. 40 tests pass.
+
 ## 2.2.0
 
 - Ship the optimized status-dialog UI: cleaner visual hierarchy and compact model rows, per-model connection tests, device-code copy feedback, backdrop-click dismissal, and confirmation before direct-mode logout.
