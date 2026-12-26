@@ -22,7 +22,7 @@
 
 ```text
 DSH 对话 / 工具调用
-        │  ctx.llm.stream({ provider: "freecode", model: "gemini-neon" })
+        │  ctx.llm.stream({ provider: "freecode", model: "gemini-helium" })
         ▼
 PiAiAdapter（Anthropic Messages，流式）
         │  http://127.0.0.1:<端口>/v1/messages
@@ -45,7 +45,7 @@ FreeCode 上游模型
 - **自动跟随重启**：每 2 秒检查配置，下一次请求前也会惰性刷新。FreeCode 重启后端口、密钥或目录变化会自动生效，无需重启 DSH。
 - **状态与连接测试**：输入框旁的 `FreeCode · 已连接` 标记可打开面板，查看中继、模型和额度，并运行一次真实模型调用测试。
 - **额度预览**：只读展示 FreeCode 客户端本地缓存中的 Gemini Helium 活动额度（已用、剩余、可用状态、重置时间）。
-- **克制的模型标注**：主视图只显示展示名；`free`、`muse-ember`、`gemini-neon` 等内部别名不作为可见标签出现。
+- **可读的注册模型 ID 与展示名**：DSH 中注册为 `deepseek-flash-1214`、`muse-ember`、`gemini-helium`，主视图只显示对应展示名；`free`、`gemini-neon` 等 FreeCode 上游别名只在协议边界转换，不再作为注册名出现。
 - **普通代理启动脚本**：为需要代理出口的模型提供只作用于 FreeCode 子进程的启动脚本，无需开启 TUN，也不修改全局环境变量。
 
 ## 环境要求
@@ -98,15 +98,15 @@ npm test
 
 ### 模型与显示名
 
-模型名称来自 FreeCode 当前目录，`free` 在 DSH 中显示为更清晰的 **DeepSeek Flash 1214**：
+DSH 注册目录使用可读的模型 ID 与展示名；FreeCode 上游仍使用自己的内部别名，二者由插件的 API 边界适配器转换：
 
-| DSH 显示名 | 内部模型 ID | 说明 |
-| --- | --- | --- |
-| DeepSeek Flash 1214 | `free` | FreeCode 默认基础模型；插件覆盖其旧的长显示名 |
-| Muse Ember 1.1 | `muse-ember` | 名称与目录保持一致 |
-| Gemini Helium | `gemini-neon` | 可能需要普通代理或 TUN，见下文 |
+| DSH 显示名 | DSH 注册模型 ID | FreeCode 上游别名 | 说明 |
+| --- | --- | --- | --- |
+| DeepSeek Flash 1214 | `deepseek-flash-1214` | `free` | 覆盖 FreeCode 配置里的旧长显示名 |
+| Muse Ember 1.1 | `muse-ember` | `muse-ember` | 注册 ID 与上游别名一致 |
+| Gemini Helium | `gemini-helium` | `gemini-neon` | 注册名不再显示 `neon`；可能需要普通代理或 TUN，见下文 |
 
-> 内部 ID 只用于协议和排障，不在主界面展示。模型是否出现在目录中由 FreeCode 决定，可能随账号、地区和活动变化。
+> 上游别名只在请求发送前映射，不出现在 DSH 的模型目录、选择结果或错误消息中。升级到 1.3.0 后，**旧会话里保存的 `free` / `gemini-neon` 需要在 FreeCode 分组中重新选择一次模型**；模型目录不再列出旧别名，DSH 会把旧选择显示为“请选择模型”。适配器层仍保留旧 ID 的兼容映射，便于直接调用；新选择会保存为可读 ID。模型是否出现在目录中由 FreeCode 决定，可能随账号、地区和活动变化。
 
 ### 状态标记
 
@@ -239,7 +239,7 @@ var FUNDED_MODEL_LIMITS = Object.freeze({ context: 2e5, output: 32768 });
 ## 开发
 
 ```powershell
-npm test          # 27 项单元与清单测试，纯 Node，不需要启动 DSH
+npm test          # 28 项单元与清单测试，纯 Node，不需要启动 DSH
 npm run check     # 全部语法检查 + 测试
 npm pack --dry-run
 ```
@@ -247,6 +247,7 @@ npm pack --dry-run
 测试覆盖：
 
 - FreeCode 配置解析、回环安全校验、密钥脱敏、目录签名与模型描述符。
+- 公开模型 ID 与 FreeCode 上游别名的双向映射、旧会话别名兼容。
 - 无计费中继探针（有效密钥 405、错误密钥 401、离线）。
 - 中继生命周期：注册、密钥轮换、配置失效回退、目录更新通知失败后的重新注册。
 - 额度缓存解析：LevelDB 日志中的完整 JSON 提取、当前账号匹配、已用/剩余比例与重置时间。

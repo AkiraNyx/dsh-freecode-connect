@@ -71,7 +71,7 @@ test('normalizeQuota derives remaining ratio and keeps availability/reset metada
   assert.equal(quota.models.length, 3);
   assert.equal(quota.defaultModel, 'muse-ember');
   assert.deepEqual(quota.promotion, {
-    model: 'gemini-neon',
+    model: 'gemini-helium',
     label: 'Gemini Helium',
     usedRatio: 0.25,
     remainingRatio: 0.75,
@@ -85,7 +85,8 @@ test('normalizeQuota derives remaining ratio and keeps availability/reset metada
   });
   assert.equal(exhausted.promotion.remainingRatio, 0);
   assert.equal(exhausted.promotion.available, false);
-  assert.equal(exhausted.promotion.label, 'gemini-neon');
+  assert.equal(exhausted.promotion.label, 'gemini-helium');
+  assert.equal(exhausted.models[0].id, 'gemini-helium');
   assert.equal(exhausted.promotion.resetsAt, null);
 
   const withoutPromotion = normalizeQuota({ models: [{ id: 'free', label: 'DeepSeek' }] });
@@ -120,9 +121,11 @@ test('readFreecodeQuota selects the active account and newest cache without leak
     const quota = readFreecodeQuota({ root, storageDir });
     assert.equal(quota.ok, true);
     assert.equal(quota.source, 'freecode-local-cache');
+    assert.equal(quota.promotion.model, 'gemini-helium');
     assert.equal(quota.promotion.usedRatio, 0.01143385);
     assert.ok(Math.abs(quota.promotion.remainingRatio - (1 - 0.01143385)) < 1e-12);
     assert.equal(quota.models[2].label, 'Gemini Helium');
+    assert.equal(quota.models[2].id, 'gemini-helium');
     const serialized = JSON.stringify(quota);
     assert.equal(serialized.includes(SUBJECT), false);
     assert.equal(serialized.includes('another-account'), false);

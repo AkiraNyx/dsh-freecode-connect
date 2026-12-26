@@ -25,11 +25,13 @@ import {
   PROVIDER_ID,
   PROVIDER_NAME,
   buildModelDescriptors,
+  canonicalPublicModelId,
   defaultRelayConfigPath,
   probeRelay,
   publicRelayView,
   readRelaySnapshot,
   redactRelayKey,
+  wireModelId,
 } from './lib/freecode.js';
 
 export const name = 'dsh-freecode-connect';
@@ -78,6 +80,41 @@ const INERT_AUTH = {
   },
 };
 
+// pi-ai sends `model.id` on the wire. DSH registers readable ids such as
+// `gemini-helium`, while FreeCode's relay still expects `gemini-neon`. Translate
+// only at the API boundary so model directories, saved selections, diagnostics,
+// and error messages never expose the old alias as the registered model name.
+const anthropicApi = anthropicMessagesApi();
+function toWireModel(model) {
+  const wireId = wireModelId(model.id);
+  return wireId === model.id ? model : { ...model, id: wireId };
+}
+const FREECODE_ANTHROPIC_API = {
+  stream(model, context, options) {
+    return anthropicApi.stream(toWireModel(model), context, options);
+  },
+  streamSimple(model, context, options) {
+    return anthropicApi.streamSimple(toWireModel(model), context, options);
+  },
+};
+
+// Existing sessions saved the old wire ids (`free`, `gemini-neon`). Resolve
+// those as aliases to the canonical public ids while advertising only the new
+// readable ids in listModels.
+class FreeCodeAdapter extends PiAiAdapter {
+  resolveModel(provider, model, signal) {
+    return super.resolveModel(provider, canonicalPublicModelId(model), signal);
+  }
+
+  prepareCall(provider, model, signal) {
+    return super.prepareCall(provider, canonicalPublicModelId(model), signal);
+  }
+
+  stream(options) {
+    return super.stream({ ...options, model: canonicalPublicModelId(options.model) });
+  }
+}
+
 function reply(value, status = 200) {
   return Response.json(value, {
     status,
@@ -100,7 +137,7 @@ export function apply(ctx) {
   let manager;
   let testPending = false;
 
-  const adapter = new PiAiAdapter({
+  const adapter = new FreeCodeAdapter({
     // Reading happens here, before the adapter builds an operation snapshot, so
     // the very first request after a FreeCode restart already sees its new port
     // and catalog even if the background poll has not fired yet.
@@ -139,7 +176,7 @@ export function apply(ctx) {
         },
       },
       models,
-      api: anthropicMessagesApi(),
+      api: FREECODE_ANTHROPIC_API,
     });
     return new Map([
       [
@@ -234,8 +271,10 @@ export function apply(ctx) {
       manager.refresh();
       const snapshot = manager.snapshot();
       if (!manager.registered() || !snapshot) return reply({ ok: false, code: 'not_ready' }, 503);
-      const model = typeof body.model === 'string' && body.model ? body.model : snapshot.models[0].id;
-      if (!snapshot.models.some(entry => entry.id === model)) {
+      const model = typeof body.model === 'string' && body.model
+        ? canonicalPublicModelId(body.model)
+        : snapshot.models[0].publicId;
+      if (!snapshot.models.some(entry => entry.publicId === model)) {
         return reply({ ok: false, code: 'model_not_found' }, 404);
       }
 

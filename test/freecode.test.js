@@ -12,13 +12,16 @@ import {
   PROVIDER_ID,
   RelayConfigError,
   buildModelDescriptors,
+  canonicalPublicModelId,
   defaultRelayConfigPath,
   normalizeRelayBaseURL,
   parseFreecodeConfig,
   probeRelay,
+  publicModelId,
   publicRelayView,
   readRelaySnapshot,
   redactRelayKey,
+  wireModelId,
 } from '../lib/freecode.js';
 
 const TEST_KEY = 'relay-key-for-unit-tests-only';
@@ -75,9 +78,9 @@ test('parseFreecodeConfig extracts relay endpoint, key and normalized catalog', 
   assert.equal(snapshot.baseURL, 'http://127.0.0.1:29565/v1');
   assert.equal(snapshot.apiKey, TEST_KEY);
   assert.deepEqual(snapshot.models, [
-    { id: 'free', name: 'DeepSeek Flash 1214', contextWindow: 200000, maxTokens: 32768, input: ['text', 'image'] },
-    { id: 'muse-ember', name: 'Muse Ember 1.1', contextWindow: 128000, maxTokens: 16384, input: ['text', 'image'] },
-    { id: 'gemini-neon', name: 'Gemini Helium', contextWindow: 64000, maxTokens: 64000, input: ['text'] },
+    { id: 'free', publicId: 'deepseek-flash-1214', name: 'DeepSeek Flash 1214', contextWindow: 200000, maxTokens: 32768, input: ['text', 'image'] },
+    { id: 'muse-ember', publicId: 'muse-ember', name: 'Muse Ember 1.1', contextWindow: 128000, maxTokens: 16384, input: ['text', 'image'] },
+    { id: 'gemini-neon', publicId: 'gemini-helium', name: 'Gemini Helium', contextWindow: 64000, maxTokens: 64000, input: ['text'] },
   ]);
 });
 
@@ -92,8 +95,8 @@ test('parseFreecodeConfig accepts BOM-prefixed JSON text and array catalogs', ()
   });
   const snapshot = parseFreecodeConfig(`\uFEFF${JSON.stringify(source)}`);
   assert.deepEqual(snapshot.models, [
-    { id: 'alpha', name: 'Alpha', contextWindow: DEFAULT_CONTEXT_WINDOW, maxTokens: DEFAULT_MAX_TOKENS, input: ['text', 'image'] },
-    { id: 'beta', name: 'beta', contextWindow: DEFAULT_CONTEXT_WINDOW, maxTokens: DEFAULT_MAX_TOKENS, input: ['text'] },
+    { id: 'alpha', publicId: 'alpha', name: 'Alpha', contextWindow: DEFAULT_CONTEXT_WINDOW, maxTokens: DEFAULT_MAX_TOKENS, input: ['text', 'image'] },
+    { id: 'beta', publicId: 'beta', name: 'beta', contextWindow: DEFAULT_CONTEXT_WINDOW, maxTokens: DEFAULT_MAX_TOKENS, input: ['text'] },
   ]);
 });
 
@@ -107,7 +110,7 @@ test('profile signature ignores key-only rotation but changes with relay or cata
   assert.notEqual(moved.signature, base.signature);
 
   const changedCatalog = fixture();
-  changedCatalog.providers.freecode.models['muse-ember'].name = 'Renamed model';
+  changedCatalog.providers.freecode.models.free.limit.context = 100000;
   const renamed = parseFreecodeConfig(changedCatalog);
   assert.notEqual(renamed.signature, base.signature);
 
@@ -125,6 +128,22 @@ test('normalizeRelayBaseURL accepts loopback variants with /v1 and strips it for
   });
   assert.equal(normalizeRelayBaseURL('http://[::1]:4321/v1').apiRoot, 'http://[::1]:4321');
   assert.equal(normalizeRelayBaseURL('https://127.0.0.1:4321/v1').baseURL, 'https://127.0.0.1:4321/v1');
+});
+
+test('registered model ids are readable and map back to FreeCode wire aliases', () => {
+  assert.equal(publicModelId('free'), 'deepseek-flash-1214');
+  assert.equal(publicModelId('gemini-neon'), 'gemini-helium');
+  assert.equal(publicModelId('muse-ember'), 'muse-ember');
+  assert.equal(publicModelId('future-model'), 'future-model');
+  assert.equal(wireModelId('deepseek-flash-1214'), 'free');
+  assert.equal(wireModelId('gemini-helium'), 'gemini-neon');
+  assert.equal(wireModelId('muse-ember'), 'muse-ember');
+  assert.equal(wireModelId('future-model'), 'future-model');
+  // New ids stay canonical; old wire ids saved by earlier sessions are aliases.
+  assert.equal(canonicalPublicModelId('gemini-helium'), 'gemini-helium');
+  assert.equal(canonicalPublicModelId('gemini-neon'), 'gemini-helium');
+  assert.equal(canonicalPublicModelId('free'), 'deepseek-flash-1214');
+  assert.equal(canonicalPublicModelId('muse-ember'), 'muse-ember');
 });
 
 test('normalizeRelayBaseURL refuses non-loopback or malformed relays', () => {
@@ -203,7 +222,7 @@ test('buildModelDescriptors targets Anthropic Messages at the API root', () => {
   const descriptors = buildModelDescriptors(snapshot);
   assert.equal(descriptors.length, 3);
   assert.deepEqual(descriptors[0], {
-    id: 'free',
+    id: 'deepseek-flash-1214',
     name: 'DeepSeek Flash 1214',
     api: 'anthropic-messages',
     provider: PROVIDER_ID,
@@ -230,6 +249,7 @@ test('publicRelayView is client-safe and never contains the relay key', () => {
   assert.equal(serialized.includes('apiKey'), false);
   assert.equal(view.origin, snapshot.origin);
   assert.equal(view.models.length, 3);
+  assert.deepEqual(view.models.map(model => model.id), ['deepseek-flash-1214', 'muse-ember', 'gemini-helium']);
   assert.equal('apiKey' in view, false);
   view.models[0].input.push('extra');
   assert.deepEqual(snapshot.models[0].input, ['text', 'image']);

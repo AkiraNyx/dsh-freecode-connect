@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Register readable DSH model IDs: `deepseek-flash-1214`, `muse-ember`, and `gemini-helium`.
+- Map those public IDs back to FreeCode wire aliases (`free`, `gemini-neon`) only at the Anthropic API boundary, so raw aliases no longer appear as registered model names.
+- Keep legacy wire ids accepted by direct adapter calls. Existing sessions saved with 1.2.0's `free` / `gemini-neon` ids must reselect the model once because the directory no longer advertises those aliases.
+- Update quota promotion matching to the public `gemini-helium` ID.
+
 ## 1.2.0
 
 - Add a read-only quota preview sourced from FreeCode desktop's renderer cache: Helium promotion usage, remaining ratio, availability, reset time, and cache timestamp.
