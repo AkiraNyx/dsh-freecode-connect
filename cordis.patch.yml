@@ -1,0 +1,5 @@
+# Mount the FreeCode Connect host half. The browser half is attached to this
+# same package-root row through the `dsh.client` manifest.
+- insert:
+    - id: freecode-connect
+      name: dsh-freecode-connect

@@ -1,0 +1,12 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="fcc-icon-plug" x1="11" y1="14" x2="25" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#18A999"/>
+      <stop offset="1" stop-color="#0B7F8C"/>
+    </linearGradient>
+  </defs>
+  <path d="M14 8.75V15.25M22 8.75V15.25" stroke="#E9A23B" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="9.75" y="14" width="16.5" height="15.25" rx="5.25" fill="url(#fcc-icon-plug)"/>
+  <path d="M18 29.25V32" stroke="#0B8790" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M18.25 17.25L14.75 22.15H18L17.75 25.85L21.35 20.7H18.05L18.25 17.25Z" fill="#F8FBFB"/>
+</svg>

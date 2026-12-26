@@ -1,0 +1,73 @@
+{
+  "name": "dsh-freecode-connect",
+  "version": "1.2.0",
+  "description": "Use the free models from a signed-in FreeCode desktop client inside DeepSeek Harness.",
+  "license": "MIT",
+  "author": "Phoeky",
+  "homepage": "https://github.com/Phoeky/dsh-freecode-connect#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Phoeky/dsh-freecode-connect.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Phoeky/dsh-freecode-connect/issues"
+  },
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "tools",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.5"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-llm-pi-ai": ">=0.3.0-rc.1",
+    "@earendil-works/pi-ai": ">=1.9.0 <2.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node --check index.js && node --check client.js && node --check lib/freecode.js && node --check lib/relay-manager.js && node --check lib/quota.js && node --test test/*.test.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "freecode",
+    "llm",
+    "provider"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

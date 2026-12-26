@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "FreeCode Connect",
+    "description": "把已登录的 FreeCode 桌面客户端中的免费模型接入 DSH。插件从客户端生成的本机配置中发现回环中继地址与每次启动的临时密钥，密钥只保存在宿主内存；随后注册原生 freecode 提供方，支持流式输出、工具调用和图片输入，并在 FreeCode 重启后自动跟随新的中继。需要 FreeCode 已安装、已登录并保持运行；模型与额度由 FreeCode 控制。点击输入框旁的 FreeCode 状态标记可查看状态、预览客户端缓存中的 Helium 活动额度或测试连接。额度预览来自 FreeCode 客户端本地缓存，可能稍有延迟。请求内容会经 FreeCode 服务处理。"
+  }
+}
