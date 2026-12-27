@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.1-akira.1
+
+- Fork of [Phoeky/dsh-freecode-connect](https://github.com/Phoeky/dsh-freecode-connect) 3.1.0, maintained at [AkiraNyx/dsh-freecode-connect](https://github.com/AkiraNyx/dsh-freecode-connect). All upstream 3.1.0 features are retained (single `freecode` route, account selection, desktop relay, hybrid Muse supplementation, and the Start client action).
+- Retry the device-code request up to three times with an 8-second per-attempt timeout and short backoff, so a transient auth-host connect timeout does not immediately fail the browser login.
+- Keep the device code pending across transient poll failures (network errors, timeouts, HTTP 429/5xx) so browser confirmation is not discarded; only fatal OAuth errors end the login.
+- Persist the exchanged tokens even when the follow-up `get-session` lookup fails transiently; the account label can be empty without losing access or refresh tokens.
+- Add `lib/image-budgets.js` with the complete DSH 0.3.0 profile image fields: `maxRequestImages`, `imageOffloadCountQuantum`, `requestImageBudgetCount`, `maxImageBytes`, plus the existing aggregate/pixel limits.
+- Add 3 login-resilience tests and 2 image-budget tests; 52 tests pass. Point the star button, repository metadata and install instructions to the fork; upstream attribution and license are unchanged.
+
 ## 3.1.0
 
 - Keep DSH's public provider surface to one `freecode` route: each model is registered once regardless of how many accounts are logged in. The selected account supplies the catalog, credentials and request transport behind that route.

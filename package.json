@@ -1,16 +1,19 @@
 {
   "name": "dsh-freecode-connect",
-  "version": "3.1.0",
-  "description": "Use FreeCode models natively in DeepSeek Harness through the desktop relay or optional browser direct mode.",
+  "version": "3.1.1-akira.1",
+  "description": "Fork of dsh-freecode-connect with resilient browser login and complete DSH 0.3 image budgets; use FreeCode models natively in DeepSeek Harness.",
   "license": "MIT",
   "author": "Phoeky",
-  "homepage": "https://github.com/Phoeky/dsh-freecode-connect#readme",
+  "contributors": [
+    "AkiraNyx"
+  ],
+  "homepage": "https://github.com/AkiraNyx/dsh-freecode-connect#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Phoeky/dsh-freecode-connect.git"
+    "url": "git+https://github.com/AkiraNyx/dsh-freecode-connect.git"
   },
   "bugs": {
-    "url": "https://github.com/Phoeky/dsh-freecode-connect/issues"
+    "url": "https://github.com/AkiraNyx/dsh-freecode-connect/issues"
   },
   "type": "module",
   "main": "./index.js",
@@ -44,7 +47,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check index.js && node --check client.js && node --check lib/freecode.js && node --check lib/relay-manager.js && node --check lib/provider-runtime.js && node --check lib/direct-auth.js && node --check lib/direct-pool.js && node --check lib/multi-provider-runtime.js && node --check lib/desktop-launcher.js && node --test test/*.test.js"
+    "check": "node --check index.js && node --check client.js && node --check lib/freecode.js && node --check lib/relay-manager.js && node --check lib/provider-runtime.js && node --check lib/direct-auth.js && node --check lib/direct-pool.js && node --check lib/multi-provider-runtime.js && node --check lib/desktop-launcher.js && node --check lib/image-budgets.js && node --test test/*.test.js"
   },
   "publishConfig": {
     "access": "public",

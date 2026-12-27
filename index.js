@@ -25,6 +25,7 @@ import { createDirectPool, directAccountDisplayName } from './lib/direct-pool.js
 import { DIRECT_API_BASE } from './lib/direct-auth.js';
 import { detectFreecodeDesktop, launchFreecodeDesktop } from './lib/desktop-launcher.js';
 import { readFreecodeQuota } from './lib/quota.js';
+import { REQUEST_IMAGE_BUDGETS } from './lib/image-budgets.js';
 import {
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MAX_TOKENS,
@@ -52,15 +53,6 @@ const STREAM_IDLE_TIMEOUT_MS = 300_000;
 const SELF_TEST_MAX_TOKENS = 512;
 const DIRECT_MODEL_INPUT = Object.freeze(['text', 'image']);
 const DIRECT_AUTH_SENTINEL = 'freecode-direct-dpop';
-
-// DSH 0.3 / dsh-llm-pi-ai image budgets. The relay forwards image blocks to
-// FreeCode's Anthropic Messages upstream.
-const REQUEST_IMAGE_BUDGETS = Object.freeze({
-  maxRequestImageBytes: 20_971_520,
-  requestImageBudgetCount: 20,
-  requestImagePixelBudget: 4_194_304,
-  requestImageMaxBytes: 1_048_576,
-});
 
 // This route resolves its own credential from the local relay config. pi-ai's
 // own credential store is never used.

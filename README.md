@@ -4,9 +4,9 @@
 
 **把 FreeCode 模型原生接入 DeepSeek Harness：桌面中继零登录，或浏览器直连免客户端。**
 
-[![npm version](https://img.shields.io/npm/v/dsh-freecode-connect?style=flat-square&color=0b7f8c)](https://www.npmjs.com/package/dsh-freecode-connect)
-[![CI](https://github.com/Phoeky/dsh-freecode-connect/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Phoeky/dsh-freecode-connect/actions/workflows/ci.yml)
-[![license](https://img.shields.io/github/license/Phoeky/dsh-freecode-connect?style=flat-square)](LICENSE)
+[![fork](https://img.shields.io/badge/GitHub-AkiraNyx%2Fdsh--freecode--connect-181717?style=flat-square)](https://github.com/AkiraNyx/dsh-freecode-connect)
+[![CI](https://github.com/AkiraNyx/dsh-freecode-connect/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AkiraNyx/dsh-freecode-connect/actions/workflows/ci.yml)
+[![license](https://img.shields.io/github/license/AkiraNyx/dsh-freecode-connect?style=flat-square)](LICENSE)
 ![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.5-4b5563?style=flat-square)
 ![platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)
 
@@ -15,6 +15,8 @@
 </div>
 
 ---
+
+> **本仓库是 [AkiraNyx](https://github.com/AkiraNyx) 基于 [`Phoeky/dsh-freecode-connect`](https://github.com/Phoeky/dsh-freecode-connect) 3.1.0 的修复 fork（版本 `3.1.1-akira.1`）。** 保留上游 3.1.0 的全部功能（多账号单路由、桌面中继、混合模式补入桌面客户端独有的 Muse Ember、启动客户端），并修复/增强了浏览器登录容错与图片预算字段；详见 [本 fork 的修复](#本-fork-的修复相对上游-310)。上游作者与第三方归属保留不变。
 
 ## 简介
 
@@ -69,30 +71,27 @@ PiAiAdapter（Anthropic Messages，流式 / 工具调用）
 
 ## 安装
 
-### 从 npm 安装（推荐）
+### 从 GitHub fork 安装（推荐）
 
-在 DSH 的 **插件 → 添加插件** 中安装：
+在 DSH 的 **插件 → 添加插件** 中填入本 fork 的 GitHub 源：
 
 ```text
-dsh-freecode-connect
+github:AkiraNyx/dsh-freecode-connect
 ```
 
-也可以使用 DSH 的插件管理工具安装 npm 包，或手动安装到当前 profile：
+也可以通过 DSH 的插件管理工具（`install_bundle`）使用同一个 GitHub 源。DSH 0.3.0 的插件管理器会在安装前检查 GitHub 仓库，并把默认分支（`main`）安装到当前 profile。插件没有第三方运行依赖，不需要构建。
 
-```powershell
-# 仅在需要手动管理 profile 时使用；推荐优先使用 DSH 插件管理器
-pnpm --dir "$env:DSH_PROFILE_DIR" add dsh-freecode-connect
-```
+> 上游 npm 包 `dsh-freecode-connect@3.0.0` 与本 fork 不同：它不包含登录容错、完整图片预算字段，也没有 3.1.0 的混合中继功能。要使用本 fork 的修复请使用 GitHub 源。
 
 ### 从源码安装
 
 ```powershell
-git clone https://github.com/Phoeky/dsh-freecode-connect.git
+git clone https://github.com/AkiraNyx/dsh-freecode-connect.git
 cd dsh-freecode-connect
 npm test
 ```
 
-然后在 DSH 的 **插件 → 添加插件** 中选择本目录。插件没有第三方运行依赖，不需要构建。
+然后在 DSH 的 **插件 → 添加插件** 中选择本目录。
 
 安装后确认：
 
@@ -296,10 +295,19 @@ FreeCode 桌面运行时 `local/runtime.mjs` 写有统一常量 `FUNDED_MODEL_LI
 - **依赖上游格式与版本**：适配 FreeCode `0.1.0-rc.2037` 的 OAuth/DPoP/推理头、桌面 `opencode.json` 与渲染进程 Local Storage 格式。若 FreeCode 更新后改变格式或拒绝旧版本，状态面板会给出错误码，需要更新插件。
 - **内容与条款风险**：请求会发送给 FreeCode 及其上游，免费额度、服务条款和数据处理方式由 FreeCode 决定。不要向不信任的免费服务发送私有代码、公司仓库或密钥。
 
+## 本 fork 的修复（相对上游 3.1.0）
+
+- **设备码申请自动重试**：`startLogin()` 对设备码请求最多尝试 3 次，每次 8 秒超时并短暂退避，避免 FreeCode 认证端点瞬时连接超时直接让“浏览器登录”失败。
+- **轮询网络容错**：`pollLogin()` 遇到网络错误、超时、HTTP 429/5xx 时保持设备码待确认状态，前端继续自动轮询；只有真正的 OAuth 拒绝/设备码过期等错误才终止登录。桌面宿主到 `auth.freecode.sh` 的连接偶尔会 `UND_ERR_CONNECT_TIMEOUT`，这个修复让浏览器确认不再被单次坏轮询丢弃。
+- **token 先持久化**：设备码换到 token 后，即使随后的 `get-session` 账号信息查询瞬时失败，也先保存 access token / refresh token / DPoP 密钥；账号显示名缺失不影响登录成功。
+- **完整图片预算字段**：新增 `lib/image-budgets.js`，显式提供 DSH 0.3.0 的 `PiAiAdapter` 直接读取的 `maxRequestImages: 20`、`imageOffloadCountQuantum: 5`、`requestImageBudgetCount: 20`、`maxImageBytes: 1_048_576` 等字段。
+- **保留上游 3.1.0 功能**：单 `freecode` 路由与多账号选择、桌面中继、混合模式（桌面客户端可用时将其独有的 Muse Ember 等模型补入列表）、**启动客户端** 按钮、Windows 桌面启动器。
+- **测试**：52 项（上游 47 + 3 项登录容错 + 2 项图片预算），全部通过。
+
 ## 开发
 
 ```powershell
-npm test          # 47 项单元与清单测试，纯 Node，不需要启动 DSH
+npm test          # 52 项单元与清单测试，纯 Node，不需要启动 DSH
 npm run check     # 全部语法检查 + 测试
 npm pack --dry-run
 ```
@@ -311,7 +319,7 @@ npm pack --dry-run
 - 无计费中继探针（有效密钥 405、错误密钥 401、离线）。
 - 中继生命周期：注册、密钥轮换、配置失效回退、目录更新通知失败后的重新注册。
 - 双模式生命周期：直连优先、无中继配置也可注册、目录变更通知、退出直连回退最后可用中继。
-- 直连认证：设备流登录与轮询、DPoP proof 校验、凭据秘密不进入状态接口、并发请求只刷新一次轮换 refresh token、退出清除凭据。
+- 直连认证：设备流登录与轮询、DPoP proof 校验、凭据秘密不进入状态接口、并发请求只刷新一次轮换 refresh token、退出清除凭据；本 fork 额外覆盖设备码申请重试、瞬时轮询失败保留待确认状态，以及 `get-session` 瞬时失败时仍持久化 token。
 - 直连工具签名：长 vertex ID 的 SSE 别名改写、`tool_use`/`tool_result` 双向恢复、映射跨重载持久化、旧会话截断工具回合的兼容清理。
 - 多账号：两个独立账号的设备流登录、不同 DPoP 密钥/token/目录/双额度、持久化选择与重载恢复、单账号退出不影响其他账号、旧版非法凭据键自动迁移，以及只注册一个 `freecode` 路由并切换其背后账号。
 - 混合路由：选中账号的直连目录优先、仅中继独有模型去重补入、按模型 `baseUrl` 分流、中继上线/重启/断开时自动更新同一 `freecode` 路由。
@@ -328,6 +336,7 @@ npm pack --dry-run
 | `lib/freecode.js` | 配置读取、回环校验、模型目录与显示名覆盖、鉴权探针、诊断脱敏 |
 | `lib/provider-runtime.js` | 双模式提供方状态机：直连优先、中继回退、目录更新通知与注册恢复 |
 | `lib/direct-auth.js` | 浏览器设备流、DPoP 请求头、凭据轮换、账号目录/用量同步与直连 `fetch` |
+| `lib/image-budgets.js` | **本 fork 新增**：DSH 0.3.0 的 FreeCode profile 图片预算常量与回归测试目标 |
 | `lib/direct-pool.js` | 多账号协调：独立凭据记录、登录/轮询/退出、当前使用账号选择与持久化、旧键迁移、每账号状态与额度 |
 | `lib/multi-provider-runtime.js` | 单 `freecode` 路由生命周期：只注册当前使用账号的目录与凭据，切换账号只替换同一路由配置；本机中继可用时把其独有模型补入混合模式，无直连账号时回退中继 |
 | `lib/desktop-launcher.js` | 仅 Windows 的固定路径 FreeCode 桌面客户端探测与启动，不接收调用方路径或参数 |
@@ -351,4 +360,4 @@ npm pack --dry-run
 
 ## License
 
-[MIT](LICENSE) © PhoeKy
+[MIT](LICENSE) © PhoeKy；fork 修改部分 © AkiraNyx

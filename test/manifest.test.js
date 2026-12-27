@@ -127,7 +127,7 @@ test('client dictionaries have identical key sets', () => {
 
 test('client exposes a safe GitHub star link in the status dialog', () => {
   const source = read('client.js');
-  assert.match(source, /GITHUB_REPO_URL = 'https:\/\/github\.com\/Phoeky\/dsh-freecode-connect'/);
+  assert.match(source, /GITHUB_REPO_URL = 'https:\/\/github\.com\/AkiraNyx\/dsh-freecode-connect'/);
   assert.match(source, /href: GITHUB_REPO_URL/);
   assert.match(source, /target: '_blank'/);
   assert.match(source, /rel: 'noopener noreferrer'/);

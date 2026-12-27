@@ -11,7 +11,7 @@ window.__ModuleLoader__.load({
     const { createElement: h, Fragment, useEffect, useId, useRef, useState } = require('react');
 
     const LOCALE_NS = 'dsh-freecode-connect';
-    const GITHUB_REPO_URL = 'https://github.com/Phoeky/dsh-freecode-connect';
+    const GITHUB_REPO_URL = 'https://github.com/AkiraNyx/dsh-freecode-connect';
 
     const zh = {
       brand: 'FreeCode',
